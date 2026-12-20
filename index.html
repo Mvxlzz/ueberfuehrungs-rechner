@@ -110,8 +110,10 @@ footer a{color:var(--acc)}
 #livebox{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .alts{display:grid;gap:6px;margin-bottom:8px}.alts button{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);color:var(--ink);border:2px solid var(--line);text-align:start}.alts button.on{border-color:#1a73e8}.alts small{color:var(--mut);font-weight:400}
 .rlab{background:#fff;color:#1a1a1a;border-radius:8px;padding:4px 8px;font:12px/1.25 Inter,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;width:auto!important;height:auto!important}.rlab b{font-size:14px}.rlab.alt{color:#555}
+.zug{margin-top:12px;border-top:1px solid rgba(255,255,255,.1);padding-top:10px}.zug h4{margin:0 0 8px;font-size:14px}.conn{border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 10px;margin-bottom:8px}.conn.first{border-color:#9be0b5}.ch{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.ch span{color:var(--mut);font-size:13px;flex:1}.ch button{width:auto;min-height:0;padding:5px 10px;font-size:13px}.zl{font-size:13px;margin-top:4px}.zn{display:inline-block;background:#ec0016;color:#fff;font-weight:700;border-radius:4px;padding:0 6px;margin-right:4px}
 .rw{font-size:16px;line-height:20px;text-align:center;background:#f9ab00;border-radius:50%;color:#000}
 </style>
+<script>window.LIVE_API=1</script>
 </head>
 <body>
 <header>
@@ -339,7 +341,7 @@ function traffic(day,h0,dh,rt,fr,to){
  if(rt.alp&&(m===12||m<=2))add('Winterwetter in den Alpen',20,'Schnee, Winterreifen- oder Kettenpflicht möglich',true);
  add('Eigener Puffer',N('jam'),'aus deiner Eingabe');
  return{it,min:it.reduce((a,b)=>a+b.m,0)}}
-const bahn=(a,b,dt)=>`https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=${encodeURIComponent(a)}&zo=${encodeURIComponent(b)}&kl=2&hd=${encodeURIComponent(dt)}&hza=D&ar=false&s=true&d=false&fm=false&bp=false`;
+const bahn=(a,b,dt)=>window.LIVE_API?'/api/bahn?'+new URLSearchParams({from:a,to:b,t:dt}).toString().replace(/&/g,'&amp;'):`https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=${encodeURIComponent(a)}&zo=${encodeURIComponent(b)}&kl=2&hd=${encodeURIComponent(dt)}&hza=D&ar=false&s=true&d=false&fm=false&bp=false`;
 const gmap=(a,b,mode)=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(a)}&destination=${encodeURIComponent(b)}&travelmode=${mode||'driving'}`;
 const gfly=(a,b,dd)=>`https://www.google.com/travel/flights?q=${encodeURIComponent(`Flüge von ${a} nach ${b} am ${dd}`)}&hl=de`;
 const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
@@ -450,7 +452,7 @@ function calc(){
  $('mkt').innerHTML=roadKm?mk.map(m=>`<div class="bar"><span>${(m.k*100).toFixed(0)} ct/km</span><div class="tr"><div class="fl${m.v<13.9?' low':''}" style="width:${Math.max(0,m.v)/mx*100}%"></div><div class="mk" style="left:${13.9/mx*100}%"></div></div><b>${eur2(m.v)}/h</b></div>`).join('')+`<p class="note">Bei ${eur(Math.ceil(price/5)*5)} (dein Angebot) wären es ${eur2(price/roadKm)} pro km. Marktpreise ${mk.map(m=>m.k*100+' ct = '+eur(m.p)).join(', ')}.</p>`:'';
  $('otext').textContent=roadKm?`Fahrzeugüberführung von ${fn} nach ${tn} (ca. ${roadKm} km) am ${dd?new Date(dd+'T12:00').toLocaleDateString('de-DE'):''}.\nMein Angebot: ${eur(Math.ceil(price/5)*5)} netto für die reine Überführung inkl. An- und Abreise.\n${pass?`${toll?'Kraftstoff und Maut/Vignetten werden':'Kraftstoff wird'} gegen Beleg nachgereicht (geschätzt ca. ${eur(aus)}).`:`Kraftstoff${toll?' und Maut':''} sind enthalten.`}${P.flow==='ovpick'?`\nÜbernahme am Vorabend möglich, Abfahrt am ${at(1,0).toLocaleDateString('de-DE')} gegen ${clockT(at(1,nx))} Uhr.`:''}\nÜbergabe mit Protokoll und Fotos an beiden Enden.`:'';
  last={home,fr,to,rt,risk:P.tf.it.some(x=>x.risk)};drawMap();
- window.onCalc&&window.onCalc({home,fr,to,rt,hn,fn,tn,tA:isoAt(0,st),tD:isoAt(P.dd,P.ds),tR:isoAt(P.rd,P.rs),live:LV});
+ window.onCalc&&window.onCalc({home,fr,to,rt,hn,fn,tn,tA:isoAt(0,st),tD:isoAt(P.dd,P.ds),tR:isoAt(P.rd,P.rs),la:L.a.p?L.a.p.k:'',lr:L.r.p?L.r.p.k:'',live:LV});
 }
 // Karte
 const PJ=(lat,lon)=>[(lon-10)*Math.cos(50*Math.PI/180)*10,-(lat-50)*10];

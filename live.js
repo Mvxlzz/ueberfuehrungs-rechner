@@ -106,14 +106,67 @@ function drawLeaflet() {
   setTimeout(() => map.invalidateSize(), 50)
 }
 
+
+// echte Zugverbindungen mit Zugnummer (bahn.de) für Anreise und Rückreise
+const ZUG = {}, zugKey = {a: '', r: ''}, zugData = {a: null, r: null}
+const hmin = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
+const eur = x => x == null ? '' : x.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'})
+function zugHTML(key) {
+  const z = zugData[key]
+  if (!z) return ''
+  if (z.loading) return '<div class="zug"><p class="note">Echte Verbindungen von bahn.de werden geladen …</p></div>'
+  if (z.error) return `<div class="zug"><p class="note">Echte Verbindungen konnten nicht geladen werden (${esc(z.error)}). Nutze den bahn.de-Button.</p></div>`
+  if (!z.conns.length) return '<div class="zug"><p class="note">bahn.de hat für diese Zeit keine Verbindung gefunden.</p></div>'
+  return `<div class="zug"><h4>Echte Verbindungen ${esc(z.von)} → ${esc(z.nach)}</h4>` + z.conns.slice(0, 4).map((c, i) => `
+    <div class="conn${i === 0 ? ' first' : ''}">
+      <div class="ch"><b>${esc(c.ab)} → ${esc(c.an)}${c.anDatum && c.abDatum && c.anDatum !== c.abDatum ? ' (+1)' : ''}</b><span>${c.dauerMin != null ? hmin(c.dauerMin) + ' h' : ''} · ${c.umstiege ? c.umstiege + '× umst.' : 'direkt'}${c.preis != null ? ' · ab ' + esc(eur(c.preis)) : ''}</span>
+      <button type="button" data-zug="${key}" data-i="${i}">Übernehmen</button></div>
+      ${c.legs.map(l => `<div class="zl"><span class="zn">${esc(l.zug)}</span> ${esc(l.ab)} ${esc(l.von)} → ${esc(l.an)} ${esc(l.nach)}</div>`).join('')}
+    </div>`).join('') + '<p class="note">Live von bahn.de, Preise ohne Rabatte (D-Ticket gilt nur im Nahverkehr). „Übernehmen“ trägt Dauer und Preis oben ein.</p></div>'
+}
+function setZugHTML() {
+  window.LIVE.bahn = {a: zugHTML('a'), r: zugHTML('r')}
+}
+async function loadZug(key, from, to, t, mode) {
+  if (!from || !to || !t) return
+  const dt = mode === 'reg' ? '1' : '0'
+  const k = [from, to, t.slice(0, 13), dt].join('|')
+  if (k === zugKey[key]) return
+  zugKey[key] = k
+  zugData[key] = {loading: true}; setZugHTML(); window.RECHNER.calc()
+  try {
+    const j = await getJSON('/api/zug?' + new URLSearchParams({from, to, t, dt}))
+    if (zugKey[key] !== k) return
+    zugData[key] = j
+  } catch (e) {
+    if (zugKey[key] !== k) return
+    zugData[key] = {error: e.message}
+  }
+  setZugHTML(); window.RECHNER.calc()
+}
+function loadZuege() {
+  if (!S || !S.fr || !S.to) return
+  if (S.la && S.la !== 'auto' && S.la !== 'fly' && S.la !== 'local') loadZug('a', S.hn, S.fn, S.tA, S.la)
+  if (S.lr && S.lr !== 'auto' && S.lr !== 'fly' && S.lr !== 'local') loadZug('r', S.tn, S.hn, S.tR, S.lr)
+}
+
 window.onCalc = s => {
   S = s; paint(); drawLeaflet()
-  clearTimeout(timer); timer = setTimeout(() => load(false), 900)
+  clearTimeout(timer); timer = setTimeout(() => { load(false); loadZuege() }, 900)
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#liveBtn')) { load(true); return }
   const a = e.target.closest('[data-alt]')
   if (a) { useRoute(+a.dataset.alt); return }
+  const z = e.target.closest('[data-zug]')
+  if (z) {
+    const key = z.dataset.zug, c = zugData[key] && zugData[key].conns && zugData[key].conns[+z.dataset.i]
+    if (!c) return
+    const set = (f, v) => { const el = document.getElementById(key + f); if (el) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})) } }
+    if (c.dauerMin != null) set('h', hmin(c.dauerMin))
+    if (c.preis != null) set('c', String(Math.round(c.preis)))
+    return
+  }
 })
 if (window.RECHNER) window.RECHNER.calc()
 }
