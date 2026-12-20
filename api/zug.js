@@ -25,6 +25,7 @@ export default async function handler(req, res) {
     })
     if (!r.ok) throw new Error(`fahrplan ${r.status}: ${(await r.text()).slice(0, 200)}`)
     const j = await r.json()
+    if (req.query.raw) { const v = j.verbindungen?.[0]; return res.json({keys: Object.keys(v || {}), abschnitt: v?.verbindungsAbschnitte?.[0] && Object.fromEntries(Object.entries(v.verbindungsAbschnitte[0]).filter(([k]) => k !== 'halte')), v: Object.fromEntries(Object.entries(v || {}).filter(([k]) => k !== 'verbindungsAbschnitte')) }) }
     const conns = (j.verbindungen || []).slice(0, 6).map(v => {
       const legs = (v.verbindungsAbschnitte || []).filter(s => s.verkehrsmittel?.typ !== 'WALK' && s.verkehrsmittel?.name).map(s => ({
         zug: s.verkehrsmittel.name, von: s.abfahrtsOrt, nach: s.ankunftsOrt,
