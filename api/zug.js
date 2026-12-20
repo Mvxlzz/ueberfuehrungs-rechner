@@ -3,6 +3,7 @@ import {findPlace, bahnUrl} from './bahn.js'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
 const hm = s => s ? s.slice(11, 16) : ''
+const T = x => x && (x.prognosezeit || x.sollzeit)
 
 export default async function handler(req, res) {
   const {from, to, t, dt} = req.query
@@ -25,18 +26,16 @@ export default async function handler(req, res) {
     })
     if (!r.ok) throw new Error(`fahrplan ${r.status}: ${(await r.text()).slice(0, 200)}`)
     const j = await r.json()
-    if (req.query.raw) { const v = j.verbindungen?.[0]; return res.json({keys: Object.keys(v || {}), abschnitt: v?.verbindungsAbschnitte?.[0] && Object.fromEntries(Object.entries(v.verbindungsAbschnitte[0]).filter(([k]) => k !== 'halte')), v: Object.fromEntries(Object.entries(v || {}).filter(([k]) => k !== 'verbindungsAbschnitte')) }) }
     const conns = (j.verbindungen || []).slice(0, 6).map(v => {
-      const legs = (v.verbindungsAbschnitte || []).filter(s => s.verkehrsmittel?.typ !== 'WALK' && s.verkehrsmittel?.name).map(s => ({
+      const legs = (v.verbindungsAbschnitte || []).filter(s => s.verkehrsmittel?.typ === 'PUBLICTRANSPORT' && s.verkehrsmittel?.name).map(s => ({
         zug: s.verkehrsmittel.name, von: s.abfahrtsOrt, nach: s.ankunftsOrt,
-        ab: hm(s.ezAbfahrtsZeitpunkt || s.abfahrtsZeitpunkt), an: hm(s.ezAnkunftsZeitpunkt || s.ankunftsZeitpunkt),
-        abPlan: hm(s.abfahrtsZeitpunkt), anPlan: hm(s.ankunftsZeitpunkt),
+        ab: hm(T(s.abfahrt)), an: hm(T(s.ankunft)), abPlan: hm(s.abfahrt?.sollzeit), anPlan: hm(s.ankunft?.sollzeit),
       }))
       const first = v.verbindungsAbschnitte?.[0], last = v.verbindungsAbschnitte?.at(-1)
-      const t0 = first?.abfahrtsZeitpunkt, t1 = last?.ankunftsZeitpunkt
+      const t0 = T(first?.abfahrt), t1 = T(last?.ankunft)
       return {
         ab: hm(t0), an: hm(t1), abDatum: t0?.slice(0, 10), anDatum: t1?.slice(0, 10),
-        dauerMin: t0 && t1 ? Math.round((new Date(t1) - new Date(t0)) / 60000) : null,
+        dauerMin: v.verbindungsDauerInSeconds ? Math.round(v.verbindungsDauerInSeconds / 60) : null,
         umstiege: v.umstiegsAnzahl ?? Math.max(0, legs.length - 1),
         preis: v.angebotsPreis?.betrag ?? null, legs,
       }
