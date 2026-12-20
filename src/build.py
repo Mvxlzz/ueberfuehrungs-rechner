@@ -14,6 +14,9 @@ head = '''<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/le
 #lmap{width:100%;height:clamp(320px,55vh,480px);border-radius:14px;z-index:0}
 #liveBtn{background:var(--g);color:#fff;width:100%;margin-bottom:6px}#liveBtn[disabled]{opacity:.6}
 #livebox{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.alts{display:grid;gap:6px;margin-bottom:8px}.alts button{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);color:var(--ink);border:2px solid var(--line);text-align:start}.alts button.on{border-color:#1a73e8}.alts small{color:var(--mut);font-weight:400}
+.rlab{background:#fff;color:#1a1a1a;border-radius:8px;padding:4px 8px;font:12px/1.25 Inter,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;width:auto!important;height:auto!important}.rlab b{font-size:14px}.rlab.alt{color:#555}
+.rw{font-size:16px;line-height:20px;text-align:center;background:#f9ab00;border-radius:50%;color:#000}
 </style>
 </head>'''
 live = page.replace('</head>', head, 1)
