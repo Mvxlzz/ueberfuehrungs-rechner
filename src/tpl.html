@@ -188,7 +188,10 @@ const save=()=>{try{const s={};sets.forEach(k=>{const e=$(k);s[k]=e.type==='chec
 
 function airport(c){let b=null,bd=1e9;for(const a of A){const d=dist(c,a);if(d<bd){bd=d;b=a}}return bd<=70?{a:b,acc:Math.max(.45,bd/40+.25)}:null}
 const abroadKm=c=>{if(!c||!c[3])return 0;const bs=K[c[3]].b||K.AT.b;return Math.min(...bs.map(b=>dist(c,b)))*1.25};
-function options(o,t,rate){
+function options(o,t,rate,key){const res=options0(o,t,rate),RL=((window.LIVE||{}).real||{})[key]||{};
+ for(const x of res){const r=RL[x.k];if(r){x.h=r.h;if(r.c!=null)x.c=r.c;x.note=r.label;x.real=1}}
+ return res}
+function options0(o,t,rate){
  const d=dist(o,t),rk=d*1.25,res=[];
  const fk=(o[3]&&t[3]&&o[3]===t[3])?rk:abroadKm(o)+abroadKm(t),fo=fk>0;
  if(d<25){res.push({k:'local',n:'Nahverkehr vor Ort',h:Math.max(.5,d/25+.3),c:($('dt').checked&&!o[3])?0:4,note:'S-/U-Bahn, Bus'});return res}
@@ -269,14 +272,14 @@ function calc(){
  day0=new Date(`${$('date').value||ymd(new Date())}T00:00`);
  const st=pHM($('start').value)??6.5,nx=pHM($('next').value)??7,flowSel=$('flow').value;
  const ext=k=>{const oh=pHM(ov[k].h),oc=ov[k].c===''?null:parseFloat(String(ov[k].c).replace(',','.'));return{oh,oc:(oc!=null&&!isNaN(oc))?oc:null}};
- const lists={a:home&&fr?options(home,fr,rate):[],r:to&&home?options(to,home,rate):[]};
+ const lists={a:home&&fr?options(home,fr,rate,'a'):[],r:to&&home?options(to,home,rate,'r'):[]};
  const rt=route(fr,to);
  const LV=window.LIVE||{},LR=LV.route&&LV.route.key===(fr&&to?$('from').value.trim()+'|'+$('to').value.trim():'')?LV.route:null;
  let roadKm=N('km'),est=false;if(LR&&!roadKm)roadKm=Math.round(LR.km);if(!roadKm&&fr&&to){roadKm=rt.km;est=true}
  const sp=+$('veh').value||85,dh=LR?LR.freeH:roadKm/sp,pause=Math.floor(dh/2)*.25,hand=N('hand')*2/60,base=dh+pause+hand;
  const fuel=roadKm*N('cons')/100*N('fp'),tl=tolls(fr,to,rt,roadKm,dh),toll=tl.reduce((a,b)=>a+b[1],0),pass=$('fuel').checked,aus=fuel+toll;
  const abroad=(fr&&fr[3])||(to&&to[3]);
- const legv=(k,p)=>{const e=ext(k);return{p,h:e.oh??(p?p.h:0),c:e.oc??(p?p.c:0),man:e.oh!=null||e.oc!=null}};
+ const legv=(k,p)=>{const e=(p&&ov[k].for&&p.k!==ov[k].for)?{oh:null,oc:null}:ext(k);return{p,h:e.oh??(p?p.h:0),c:e.oc??(p?p.c:0),man:e.oh!=null||e.oc!=null}};
  const plan=(A,R,flow)=>{let dd=0,ds=st+A.h;if(flow==='ovpick'){dd=1;ds=nx}
   const tf=LR?{it:[{n:'Live-Verkehr laut TomTom',m:LR.delayMin,s:`für Abfahrt ${LR.when}`,risk:LR.delayMin>15},...LR.jams.map(j=>({n:j.n,m:j.m,s:j.s,risk:true})),...(N('jam')?[{n:'Eigener Puffer',m:N('jam'),s:'aus deiner Eingabe'}]:[])],min:LR.delayMin+N('jam'),live:1}:traffic(at(dd,0),ds+hand/2,dh+pause,rt,fr,to),drive=base+tf.min/60;
   let rd=dd,rs=ds+drive;if(flow==='ovdest'){rd=1;rs=nx}
@@ -324,12 +327,13 @@ function calc(){
  $('scnote').textContent=ov.sc==='custom'?'Du hast unten eigene Verkehrsmittel gewählt. Tipp auf eine Variante, um zurückzuwechseln.':'';
  // Etappen
  const hn=$('home').value.trim()||'München Hauptbahnhof',fn=$('from').value.trim(),tn=$('to').value.trim(),dd=$('date').value;
+ const ovOn=(key,l)=>!ov[key].for||(l.p&&l.p.k===ov[key].for);
  const legHTML=(key,title,a,b,di,t0)=>{const l=L[key];
   const rows=l.list.length?l.list.map(x=>`<label class="opt${x===l.p?' best':''}${x.bad?' na':''}"><span><input type="radio" name="m${key}" value="${x.k}" ${x===l.p?'checked':''} style="width:auto;min-height:0;margin-right:6px">${esc(x.n)}<small>${esc(x.note)}</small></span><span>${hm(x.h)}</span><span>${eur(x.c)}</span></label>`).join(''):'<div class="opt na">Keine Schätzung möglich, bitte Werte eintragen.</div>';
   const ap=l.list.find(x=>x.k==='fly');
   return `<div class="leg"><h3>${title}</h3><div class="rt">${esc(a)} → ${esc(b)} · ab ca. ${clock(di,t0)}</div>${rows}
   <div class="links"><a href="${bahn(a,b,isoAt(di,t0))}" target="_blank" rel="noopener">bahn.de</a><a href="${gmap(a,b,'transit')}" target="_blank" rel="noopener">Google Maps ÖPNV</a>${ap?`<a href="${gfly(ap.ap[0],ap.ap[1],dd)}" target="_blank" rel="noopener">Flüge suchen</a>`:''}</div>
-  <div class="ovr"><div><label for="${key}h">Echte Dauer (h:mm)</label><input id="${key}h" data-k="${key}" data-f="h" placeholder="${hm(l.p?l.p.h:0).replace(' h','')}" value="${esc(ov[key].h)}"></div><div><label for="${key}c">Echte Kosten €</label><input id="${key}c" data-k="${key}" data-f="c" inputmode="decimal" placeholder="${l.p?Math.round(l.p.c):0}" value="${esc(ov[key].c)}"></div></div>
+  <div class="ovr"><div><label for="${key}h">Echte Dauer (h:mm)</label><input id="${key}h" data-k="${key}" data-f="h" placeholder="${hm(l.p?l.p.h:0).replace(' h','')}" value="${ovOn(key,l)?esc(ov[key].h):''}"></div><div><label for="${key}c">Echte Kosten €</label><input id="${key}c" data-k="${key}" data-f="c" inputmode="decimal" placeholder="${l.p?Math.round(l.p.c):0}" value="${ovOn(key,l)?esc(ov[key].c):''}"></div></div>
   ${(LV.bahn&&LV.bahn[key])?LV.bahn[key]:''}
   ${l.man?'<p class="note">Rechnet mit deinen eingetragenen Werten.</p>':''}</div>`};
  const driveLeg=`<div class="leg"><h3>Überführung</h3><div class="rt">${esc(fn)} → ${esc(tn)} · ab ca. ${clock(P.dd,P.ds)}</div>
@@ -358,7 +362,7 @@ function calc(){
  $('mkt').innerHTML=roadKm?mk.map(m=>`<div class="bar"><span>${(m.k*100).toFixed(0)} ct/km</span><div class="tr"><div class="fl${m.v<13.9?' low':''}" style="width:${Math.max(0,m.v)/mx*100}%"></div><div class="mk" style="left:${13.9/mx*100}%"></div></div><b>${eur2(m.v)}/h</b></div>`).join('')+`<p class="note">Bei ${eur(Math.ceil(price/5)*5)} (dein Angebot) wären es ${eur2(price/roadKm)} pro km. Marktpreise ${mk.map(m=>m.k*100+' ct = '+eur(m.p)).join(', ')}.</p>`:'';
  $('otext').textContent=roadKm?`Fahrzeugüberführung von ${fn} nach ${tn} (ca. ${roadKm} km) am ${dd?new Date(dd+'T12:00').toLocaleDateString('de-DE'):''}.\nMein Angebot: ${eur(Math.ceil(price/5)*5)} netto für die reine Überführung inkl. An- und Abreise.\n${pass?`${toll?'Kraftstoff und Maut/Vignetten werden':'Kraftstoff wird'} gegen Beleg nachgereicht (geschätzt ca. ${eur(aus)}).`:`Kraftstoff${toll?' und Maut':''} sind enthalten.`}${P.flow==='ovpick'?`\nÜbernahme am Vorabend möglich, Abfahrt am ${at(1,0).toLocaleDateString('de-DE')} gegen ${clockT(at(1,nx))} Uhr.`:''}\nÜbergabe mit Protokoll und Fotos an beiden Enden.`:'';
  last={home,fr,to,rt,risk:P.tf.it.some(x=>x.risk)};drawMap();
- window.onCalc&&window.onCalc({home,fr,to,rt,hn,fn,tn,tA:isoAt(0,st),tD:isoAt(P.dd,P.ds),tR:isoAt(P.rd,P.rs),la:L.a.p?L.a.p.k:'',lr:L.r.p?L.r.p.k:'',live:LV});
+ window.onCalc&&window.onCalc({home,fr,to,rt,hn,fn,tn,tA:isoAt(0,st),tD:isoAt(P.dd,P.ds),tR:isoAt(P.rd,P.rs),la:L.a.p?L.a.p.k:'',lr:L.r.p?L.r.p.k:'',am:lists.a.map(x=>x.k),rm:lists.r.map(x=>x.k),ownH:{a:L.a.man,r:L.r.man},live:LV});
 }
 // Karte
 const PJ=(lat,lon)=>[(lon-10)*Math.cos(50*Math.PI/180)*10,-(lat-50)*10];
@@ -388,7 +392,7 @@ function drawMap(){
 fetch('map.json').then(r=>r.ok?r.json():null).then(d=>{if(d){MAP=d;drawMap()}}).catch(()=>{});
 const ro=new ResizeObserver(()=>drawMap());ro.observe($('map'));
 let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(calc,150)};
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.k){ov[t.dataset.k][t.dataset.f]=t.value;later();return}if(t.name==='ma'||t.name==='mr'){const o=t.name[1]==='a'?'r':'a';ov.mode[t.name[1]]=t.value;ov.mode[o]=L0[o]||'auto';ov.sc='custom';calc();return}later()});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.k){const k=t.dataset.k;if(ov[k].for&&ov[k].for!==L0[k])ov[k]={h:'',c:''};ov[k][t.dataset.f]=t.value;if(ov[k].h===''&&ov[k].c==='')delete ov[k].for;else if(!ov[k].for)ov[k].for=L0[k];later();return}if(t.name==='ma'||t.name==='mr'){const o=t.name[1]==='a'?'r':'a';ov.mode[t.name[1]]=t.value;ov.mode[o]=L0[o]||'auto';ov.sc='custom';calc();return}later()});
 document.addEventListener('change',e=>{const t=e.target;if(t.name==='ma'||t.name==='mr'||(t.dataset&&t.dataset.k))return;calc()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sc]');if(b){ov.sc=b.dataset.sc;calc()}const q=e.target.closest('[data-day]');if(q){const t=new Date();t.setDate(t.getDate()+(+q.dataset.day));$('date').value=ymd(t);calc()}});
 $('date').addEventListener('click',()=>{try{$('date').showPicker()}catch(e){}});

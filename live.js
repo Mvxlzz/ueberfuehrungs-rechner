@@ -107,92 +107,115 @@ function drawLeaflet() {
 }
 
 
-// echte Zugverbindungen mit Zugnummer (bahn.de) für Anreise und Rückreise
-const zugKey = {a: '', r: ''}, zugData = {a: null, r: null}, zugSel = {a: -1, r: -1}
+// echte Zugverbindungen mit Zugnummer (bahn.de) für Anreise und Rückreise.
+// Für jede Etappe werden ICE/IC und Nahverkehr (D-Ticket) getrennt geladen. Die gewählte
+// (oder früheste passende) Verbindung ersetzt die Schätzung genau dieses Verkehrsmittels,
+// damit die drei Tagesvarianten mit echten Zeiten und Preisen verglichen werden.
+const ZC = new Map(), ZSEL = new Map()
+const RAIL = ['reg', 'ice']
+let realSig = '', redoLeft = 2
 const hmin = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 const eur = x => x == null ? '' : x.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'})
-function zugHTML(key) {
-  const z = zugData[key]
+const cid = c => `${c.abDatum}T${c.ab}|${c.legs[0] ? c.legs[0].zug : ''}`
+const depOf = c => new Date(`${c.abDatum}T${c.ab}:00`)
+const arrOf = c => new Date(`${c.anDatum}T${c.an}:00`)
+
+function legReq(key, s) {
+  return key === 'a' ? {from: s.hn, to: s.fn, t: s.tA, modes: s.am || []} : {from: s.tn, to: s.hn, t: s.tR, modes: s.rm || []}
+}
+const zkey = (q, mode) => [q.from, q.to, (q.t || '').slice(0, 13), mode].join('|')
+// Verbindungen ab der gewünschten Zeit, die gewählte bzw. früheste markiert
+function legConns(key, mode, s) {
+  const q = legReq(key, s), k = zkey(q, mode), z = ZC.get(k)
+  if (!z || !z.data) return {k, z, list: [], chosen: null}
+  const want = new Date(q.t)
+  const list = z.data.conns.filter(c => c.ab && c.an && depOf(c) >= want).slice(0, 4)
+  const sel = ZSEL.get(k)
+  const chosen = list.find(c => cid(c) === sel) || list[0] || null
+  return {k, z, list, chosen, want, explicit: !!(sel && chosen && cid(chosen) === sel)}
+}
+function buildReal(s) {
+  const real = {a: {}, r: {}}
+  for (const key of ['a', 'r']) for (const mode of RAIL) {
+    const {chosen, want} = legConns(key, mode, s)
+    if (!chosen) continue
+    const h = (arrOf(chosen) - want) / 3600000
+    if (!(h > 0)) continue
+    const trains = chosen.legs.filter(l => !/^(Bus|U|S|STR|Tram)\b/.test(l.zug)).map(l => l.zug)
+    real[key][mode] = {
+      h, c: chosen.preis,
+      label: `echt: ${(trains.length ? trains : chosen.legs.map(l => l.zug)).join(' + ')}, ab ${chosen.ab}, an ${chosen.an}` + (chosen.umstiege ? ` · ${chosen.umstiege}× umst.` : ' · direkt'),
+    }
+  }
+  return real
+}
+function zugHTML(key, s) {
+  const mode = key === 'a' ? s.la : s.lr
+  if (!RAIL.includes(mode)) return ''
+  const {z, list, chosen} = legConns(key, mode, s)
   if (!z) return ''
   if (z.loading) return '<div class="zug"><p class="note">Echte Verbindungen von bahn.de werden geladen …</p></div>'
   if (z.error) return `<div class="zug"><p class="note">Echte Verbindungen konnten nicht geladen werden (${esc(z.error)}). Nutze den bahn.de-Button.</p></div>`
-  if (!z.conns.length) return '<div class="zug"><p class="note">bahn.de hat für diese Zeit keine Verbindung gefunden.</p></div>'
-  return `<div class="zug"><h4>Echte Verbindungen ${esc(z.von)} → ${esc(z.nach)}</h4>` + z.conns.slice(0, 4).map((c, i) => `
-    <div class="conn${zugSel[key] === i ? ' on' : ''}">
-      <div class="ch"><b>${esc(c.ab)} → ${esc(c.an)}${c.anDatum && c.abDatum && c.anDatum !== c.abDatum ? ' (+1)' : ''}</b><span>${c.dauerMin != null ? hmin(c.dauerMin) + ' h' : ''} · ${c.umstiege ? c.umstiege + '× umst.' : 'direkt'}${c.preis != null ? ' · ab ' + esc(eur(c.preis)) : ''}</span>
-      ${zugSel[key] === i ? '<span class="used">✓ In Rechnung</span>' : `<button type="button" data-zug="${key}" data-i="${i}">Übernehmen</button>`}</div>
+  if (!list.length) return '<div class="zug"><p class="note">bahn.de hat für diese Zeit keine Verbindung gefunden.</p></div>'
+  const own = s.ownH && s.ownH[key]
+  return `<div class="zug"><h4>Echte Verbindungen ${mode === 'reg' ? 'Nahverkehr' : 'Fernverkehr'} ${esc(z.data.von)} → ${esc(z.data.nach)}</h4>` + list.map((c, i) => {
+    const on = !own && chosen && cid(c) === cid(chosen)
+    return `
+    <div class="conn${on ? ' on' : ''}">
+      <div class="ch"><b>${esc(c.ab)} → ${esc(c.an)}${c.anDatum !== c.abDatum ? ' (+1)' : ''}</b><span>${c.dauerMin != null ? hmin(c.dauerMin) + ' h' : ''} · ${c.umstiege ? c.umstiege + '× umst.' : 'direkt'}${c.preis != null ? ' · ab ' + esc(eur(c.preis)) : ''}</span>
+      ${on ? '<span class="used">✓ In Rechnung</span>' : `<button type="button" data-zug="${key}" data-mode="${mode}" data-id="${esc(cid(c))}">Übernehmen</button>`}</div>
       ${c.legs.map(l => `<div class="zl"><span class="zn">${esc(l.zug)}</span> ${esc(l.ab)} ${esc(l.von)} → ${esc(l.an)} ${esc(l.nach)}</div>`).join('')}
-    </div>`).join('') + `<p class="note">Live von bahn.de, Preise ohne Rabatte (D-Ticket gilt nur im Nahverkehr). Die markierte Verbindung wird gerechnet, „Übernehmen“ wählt eine andere.${zugSel[key] < 0 ? ' Gerade rechnet der Rechner mit deinen eigenen Werten.' : ''}</p></div>`
+    </div>`
+  }).join('') + `<p class="note">Live von bahn.de. Gerechnet wird mit der markierten Verbindung, inklusive Wartezeit bis zur Abfahrt. „Übernehmen“ wählt eine andere.${own ? ' Gerade gelten deine selbst eingetragenen Werte, die Markierung ist deshalb aus.' : ''} Preise ohne Rabatte, im Nahverkehr gilt dein D-Ticket.</p></div>`
 }
-function fillLeg(key, h, c) {
-  for (const [f, v] of [['h', h], ['c', c]]) {
-    const el = document.getElementById(key + f)
-    if (el && el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})) }
-  }
+function refresh(s) {
+  window.LIVE.real = buildReal(s)
+  window.LIVE.bahn = {a: zugHTML('a', s), r: zugHTML('r', s)}
 }
-function pick(key, i) {
-  const c = zugData[key] && zugData[key].conns && zugData[key].conns[i]
-  if (!c) return
-  zugSel[key] = i
-  setZugHTML()
-  fillLeg(key, c.dauerMin != null ? hmin(c.dauerMin) : '', c.preis != null ? String(Math.round(c.preis)) : '')
-  window.RECHNER.calc()
-}
-function dropZug(key) {
-  const had = zugSel[key] >= 0
-  zugKey[key] = ''; zugData[key] = null; zugSel[key] = -1
-  setZugHTML()
-  if (had) fillLeg(key, '', '')
-}
-function setZugHTML() {
-  window.LIVE.bahn = {a: zugHTML('a'), r: zugHTML('r')}
-}
-async function loadZug(key, from, to, t, mode) {
-  if (!from || !to || !t) return
+async function loadZug(q, mode) {
+  if (!q.from || !q.to || !q.t) return
+  const k = zkey(q, mode)
+  if (ZC.has(k)) return
+  ZC.set(k, {loading: true})
   const dt = mode === 'reg' ? '1' : '0'
-  const k = [from, to, t.slice(0, 13), dt].join('|')
-  if (k === zugKey[key]) return
-  zugKey[key] = k
-  zugData[key] = {loading: true}; zugSel[key] = -1; setZugHTML(); window.RECHNER.calc()
   try {
-    const j = await getJSON('/api/zug?' + new URLSearchParams({from, to, t, dt}))
-    if (zugKey[key] !== k) return
-    zugData[key] = j
-    if (j.conns && j.conns.length) { setZugHTML(); window.RECHNER.calc(); pick(key, 0); return }
+    const j = await getJSON('/api/zug?' + new URLSearchParams({from: q.from, to: q.to, t: q.t.slice(0, 13) + ':00:00', dt}))
+    ZC.set(k, {data: j})
   } catch (e) {
-    if (zugKey[key] !== k) return
-    zugData[key] = {error: e.message}
+    ZC.set(k, {error: e.message})
+    setTimeout(() => ZC.delete(k), 60000)
   }
-  setZugHTML(); window.RECHNER.calc()
+  redoLeft = 2
+  if (S) { refresh(S); window.RECHNER.calc() }
 }
 function loadZuege() {
   if (!S || !S.fr || !S.to) return
-  const go = (key, m, from, to, t) => {
-    if (m && m !== 'auto' && m !== 'fly' && m !== 'local') loadZug(key, from, to, t, m)
-    else if (zugKey[key] || zugData[key]) { dropZug(key); window.RECHNER.calc() }
+  for (const key of ['a', 'r']) {
+    const q = legReq(key, S)
+    for (const mode of RAIL) if (q.modes.includes(mode)) loadZug(q, mode)
   }
-  go('a', S.la, S.hn, S.fn, S.tA)
-  go('r', S.lr, S.tn, S.hn, S.tR)
 }
 
 window.onCalc = s => {
-  const stale = key => { const want = key === 'a' ? [s.hn, s.fn] : [s.tn, s.hn]; return zugKey[key] && !zugKey[key].startsWith(want.join('|') + '|') }
-  let redo = false
-  for (const key of ['a', 'r']) if (stale(key)) { zugKey[key] = ''; zugData[key] = null; zugSel[key] = -1; setZugHTML(); redo = true }
-  if (redo) setTimeout(() => window.RECHNER.calc(), 0)
-  S = s; paint(); drawLeaflet()
+  S = s
+  // echte Werte zur aktuellen Strecke/Uhrzeit; ändern sie sich, einmal neu rechnen
+  refresh(s)
+  const sig = JSON.stringify(window.LIVE.real) + JSON.stringify(window.LIVE.bahn)
+  if (sig !== realSig) { realSig = sig; if (redoLeft-- > 0) setTimeout(() => window.RECHNER.calc(), 0) }
+  paint(); drawLeaflet()
   clearTimeout(timer); timer = setTimeout(() => { load(false); loadZuege() }, 900)
 }
-document.addEventListener('input', e => {
-  const k = e.isTrusted && e.target.dataset && e.target.dataset.k
-  if (k && zugSel[k] >= 0) { zugSel[k] = -1; setZugHTML() }
-}, true)
+document.addEventListener('input', () => { redoLeft = 2 }, true)
 document.addEventListener('click', e => {
   if (e.target.closest('#liveBtn')) { load(true); return }
   const a = e.target.closest('[data-alt]')
   if (a) { useRoute(+a.dataset.alt); return }
   const z = e.target.closest('[data-zug]')
-  if (z) { pick(z.dataset.zug, +z.dataset.i); return }
+  if (z && S) {
+    const q = legReq(z.dataset.zug, S)
+    ZSEL.set(zkey(q, z.dataset.mode), z.dataset.id)
+    redoLeft = 2; refresh(S); window.RECHNER.calc(); return
+  }
 })
 if (window.RECHNER) window.RECHNER.calc()
 }
