@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Überführungs-Rechner</title>
+<meta name="claude:search" content="Rechner für Fahrzeugüberführungen: Abhol- und Zieladresse eingeben, er schätzt Anreise mit Bahn oder Flug, Fahrzeit mit Stauprognose, Rückreise, Übernachtung, Kosten und einen Angebotspreis mit Stundensatz und Plattform-Provision. Grüne Verkehrs-Optik mit Karte der Route, drei Tagesvarianten und Marktvergleich. Mit Ausland, Maut und Sprit als Auslagen gegen Beleg. Auch: Angebotskalkulator, Fahrtkostenrechner, Überführungsfahrer-Kalkulation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*STYLE*/
+:root{--sea:light-dark(#dfeceb,#0a1f22);--land:light-dark(#f7faf8,#16282a);--land2:light-dark(#ffffff,#1d3431);--bord:light-dark(#b9cbc6,#2f4844)}
+.hint{font-size:13px;color:var(--lime);margin-top:4px;min-height:1.2em}
+.hint.bad{color:var(--coral)}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+#map{width:100%;height:clamp(300px,52vh,460px);display:block;border-radius:14px;background:var(--sea)}
+#map text{font:600 13px Inter,sans-serif;paint-order:stroke;stroke:var(--sea);stroke-width:4px;fill:var(--ink)}
+#map .lbl2{font-weight:400;font-size:12px;fill:var(--mut)}
+.mleg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:8px}
+.mleg i{display:inline-block;width:22px;height:0;border-top:3px solid;margin-right:6px;vertical-align:middle}
+.traffic{background:var(--card);border-radius:14px;padding:16px}
+.traffic h3{font-size:20px;margin-bottom:6px}
+.traffic .tot{font:700 30px "Inter Tight",sans-serif;color:var(--acc)}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.trow.risk span:first-child{color:var(--ink)}
+.trow small{display:block;color:var(--mut);font-size:13px}
+.tl .night{background:repeating-linear-gradient(135deg,#123 0 6px,#1d3a45 6px 12px);color:#cfe}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <h1>Überführungs-Rechner</h1>
+  <p>Auftrag eingeben, und der Rechner plant Anreise, Überführung und Heimweg ab deinem Start und macht daraus einen Angebotspreis.</p>
+  <div class="top">
+   <form class="panel" id="f" autocomplete="off">
+    <div class="row">
+     <div><label for="from">Abholung: Adresse oder Ort</label><input id="from" list="cities" value="Frankfurt am Main"><div class="hint" id="fromk"></div></div>
+     <div class="swap"><div style="flex:1"><label for="to">Abgabe: Adresse oder Ort</label><input id="to" list="cities" value="Berlin"><div class="hint" id="tok"></div></div><button type="button" class="ghost" id="sw" aria-label="Orte tauschen" style="color:#fff;margin-bottom:22px">⇄</button></div>
+    </div>
+    <div class="row">
+     <div><label for="date">Datum</label><input id="date" type="date"><div class="days"><button type="button" data-day="0">Heute</button><button type="button" data-day="1">Morgen</button><button type="button" data-day="2">Übermorgen</button></div></div>
+     <div><label for="start">Los ab Start</label><input id="start" type="time" value="06:30"></div>
+    </div>
+    <div class="row">
+     <div><label for="flow">Ablauf</label><select id="flow"><option value="auto">Automatisch</option><option value="same">Alles an einem Tag</option><option value="ovpick">Abends Auto übernehmen, am Abholort schlafen</option><option value="ovdest">Nach Abgabe am Zielort schlafen</option></select></div>
+     <div><label for="next">Weiter am nächsten Tag um</label><input id="next" type="time" value="07:00"></div>
+    </div>
+    <div class="row">
+     <div><label for="km">Straßen-km (optional)</label><input id="km" type="number" inputmode="decimal" min="0" placeholder="aus Auftrag"></div>
+     <div><label for="jam">Eigener Stau-Puffer (Min.)</label><input id="jam" type="number" inputmode="numeric" min="0" value="0"></div>
+     <div><label for="rate">Stundensatz €</label><input id="rate" type="number" inputmode="decimal" min="0" step="0.5" value="25"></div>
+    </div>
+    <datalist id="cities"></datalist>
+   </form>
+   <div class="panel" aria-live="polite">
+    <div class="sub">Angebotspreis netto</div>
+    <div class="big" id="price">–</div>
+    <div class="sub" id="pricesub"></div>
+    <div class="sub" id="ausl" style="margin-top:6px"></div>
+    <div class="figs">
+     <div><b id="fh">–</b><span>Stunden im Einsatz</span></div>
+     <div><b id="fc">–</b><span>Reisekosten im Preis</span></div>
+     <div><b id="fe">–</b><span>dir bleiben pro Std.</span></div>
+    </div>
+    <div class="tl" id="tl"></div>
+    <div class="legend" id="tlleg"></div>
+    <div class="warn" id="warn"></div>
+   </div>
+  </div>
+ </div>
+</header>
+
+<main class="wrap">
+ <section>
+  <h2 id="maph">Route und Verkehrslage</h2>
+  <div class="mapgrid">
+   <div>
+    <svg id="map" role="img" aria-label="Karte der Route"></svg>
+    <div class="mleg"><span><i style="border-color:var(--acc);border-top-style:dashed"></i>Anreise</span><span><i style="border-color:var(--g)"></i>Überführung</span><span><i style="border-color:var(--coral);border-top-style:dashed"></i>Rückreise</span><span>Luftlinie bzw. über die Pässe, nicht straßengenau</span></div>
+   </div>
+   <div class="traffic" id="traffic"></div>
+  </div>
+ </section>
+
+ <section>
+  <h2>Drei Varianten für den Tag</h2>
+  <p class="lead">Anreise, Ablauf und Rückreise als Paket: einmal mit den geringsten Ausgaben, einmal mit der frühesten Rückkehr, und meine Empfehlung, die beides abwägt. Der Angebotspreis oben richtet sich nach der gewählten Variante.</p>
+  <div class="scs" id="scen"></div><p class="note" id="scnote"></p>
+ </section>
+
+ <section>
+  <h2>Die Route in drei Etappen</h2>
+  <p class="lead">Prüf die echte Verbindung mit einem Tipp auf den Link und trag Dauer und Preis ein, falls sie abweichen: dann rechnet er damit. Ein Tipp auf ein anderes Verkehrsmittel wählt es aus.</p>
+  <div class="legs" id="legs"></div>
+ </section>
+
+ <section>
+  <h2>Lohnt sich der Auftrag zum Marktpreis?</h2>
+  <p class="lead">Auf Onlogist liegen viele Aufträge laut Fahrern bei 30 bis 50 Cent pro Kilometer. So viel bliebe dir pro Stunde, nach Provision und Reisekosten. Der Strich ist der Mindestlohn 2026 von 13,90 €.</p>
+  <div class="mkt" id="mkt"></div>
+ </section>
+
+ <section>
+  <h2>Angebotstext</h2>
+  <p class="lead">Zum Kopieren für die Nachricht an den Auftraggeber.</p>
+  <div class="copy"><pre id="otext"></pre><button type="button" id="cp">Kopieren</button></div>
+ </section>
+
+ <section>
+  <h2>Einstellungen</h2>
+  <p class="lead">Werden auf diesem Gerät gespeichert.</p>
+  <div class="set">
+   <div><label for="home">Start und Ende</label><input id="home" list="cities" value="München Hauptbahnhof"></div>
+   <div><label for="veh">Ø Tempo PKW</label><select id="veh"><option value="80">ruhig, 80 km/h</option><option value="85" selected>normal, 85 km/h</option><option value="95">viel Autobahn, 95 km/h</option></select></div>
+   <div><label for="prov">Plattform-Provision %</label><input id="prov" type="number" inputmode="decimal" min="0" max="50" value="15"></div>
+   <div><label for="tick">Fernverkehrs-Ticket</label><select id="tick"><option value="spar">Sparpreis (früh gebucht)</option><option value="flex">Flexpreis (kurzfristig)</option></select></div>
+   <div><label for="bc">BahnCard</label><select id="bc"><option value="0">keine</option><option value="25">BahnCard 25</option><option value="50">BahnCard 50</option></select></div>
+   <div><label for="fly">Flugpreis-Schätzung €</label><input id="fly" type="number" inputmode="decimal" min="0" value="110"></div>
+   <div><label for="hand">Übergabe je Seite (Min.)</label><input id="hand" type="number" inputmode="numeric" min="0" value="20"></div>
+   <div><label for="cons">Verbrauch l/100 km</label><input id="cons" type="number" inputmode="decimal" min="0" step="0.1" value="7.5"></div>
+   <div><label for="fp">Spritpreis €/l</label><input id="fp" type="number" inputmode="decimal" min="0" step="0.01" value="1.75"></div>
+   <div><label for="food">Verpflegung pro Tag €</label><input id="food" type="number" inputmode="decimal" min="0" value="12"></div>
+   <div><label for="hotel">Automatisch übernachten ab (Std. am Stück)</label><input id="hotel" type="number" inputmode="decimal" min="0" value="16"></div>
+   <div><label for="hotelp">Hotelpreis €</label><input id="hotelp" type="number" inputmode="decimal" min="0" value="80"></div>
+   <div class="chk"><input id="fuel" type="checkbox" checked><label for="fuel" style="margin:0">Sprit und Maut zahlt der Auftraggeber (gegen Beleg)</label></div>
+   <div class="chk"><input id="dt" type="checkbox" checked><label for="dt" style="margin:0">Deutschland-Ticket vorhanden</label></div>
+  </div>
+ </section>
+
+ <section>
+  <h2>So rechnet das Tool</h2>
+  <ol class="steps">
+   <li><b>Adressen</b>: Der Rechner erkennt den Ort in deiner Eingabe, entweder den Stadtnamen oder die Postleitzahl. Mit der vollen Adresse öffnen die Links zu Google Maps und bahn.de genau die richtige Route.</li>
+   <li><b>Anreise und Rückreise</b>: Nahverkehr mit Deutschland-Ticket (0 €, langsam), ICE/IC (schneller, Ticket kostet) oder Flug, wenn beide Orte nah an einem großen Flughafen liegen und die Strecke über 350 km lang ist.</li>
+   <li><b>Überführung</b>: Straßen-km aus dem Auftrag, sonst geschätzt (nach Italien über den Brenner oder den Gotthard, nach Slowenien über Tauern und Karawanken). Fahrzeit mit Durchschnittstempo, 15 Minuten Pause je 2 Stunden, Übergabe mit Protokoll an beiden Enden und dazu die Stauprognose.</li>
+   <li><b>Stauprognose</b>: Regeln wie in der ADAC-Stauprognose. Berufsverkehr in Großstädten, Freitagnachmittag, Ferienzeiten, Samstage im Sommer auf Alpenrouten und Skiverkehr im Winter. Dazu ein Grundpuffer für Baustellen. Das sind keine Live-Daten.</li>
+   <li><b>Übernachtung</b>: Bei „Automatisch“ plant der Rechner eine Nacht ein, wenn der Tag länger als die eingestellten Stunden würde oder du nach 23:30 zu Hause wärst. Kommst du erst ab 17 Uhr am Abholort an, übernimmst du das Auto abends und fährst morgens. Sonst schläfst du nach der Abgabe am Zielort und fährst morgens zurück. Die Nacht wird nicht als Arbeitszeit berechnet, Hotel und ein zweiter Tag Verpflegung schon.</li>
+   <li><b>Drei Varianten</b>: am günstigsten (wenigste Ausgaben), am schnellsten (früheste Rückkehr) und empfohlen (kleinster Wert aus Reisekosten plus Stunden mal Stundensatz, mit Abzügen für Heimkehr nach 23 Uhr, Nahverkehrsfahrten über 6 Stunden und Flugrisiko).</li>
+   <li><b>Preis</b> = (Einsatzstunden × Stundensatz + Tickets, Flug, Verpflegung, ggf. Hotel) ÷ (1 − Provision). Sprit und Maut sind <b>nicht</b> im Preis. Sie werden gegen Beleg nachgereicht und nur als Schätzung angezeigt.</li>
+   <li><b>Ausland</b>: Österreich, Schweiz, Italien, Frankreich, Benelux, Dänemark, Tschechien, Polen, Slowenien und Ungarn. Maut 2026: Vignette Österreich 9,60 € (1 Tag) bzw. 12,80 € (10 Tage), Brenner 12,50 €, Tauern 15 €, Karawanken 9 €, Schweiz 44,50 €, Tschechien 9,45 €, Italien ca. 8 ct/km, Frankreich ca. 10 ct/km, Polen ca. 5 ct/km. Das Deutschland-Ticket gilt nur bis zur Grenze.</li>
+   <li><b>Ruhezeiten</b>: Für PKW gibt es keine Lenkzeitpflicht wie bei LKW. Ab 9 Stunden reiner Fahrzeit warnt der Rechner trotzdem und rät zu einer Übernachtung.</li>
+   <li><b>Stundensatz</b>: 25 € ist der Vorschlag, 18 € die Schmerzgrenze. Unter den Mindestlohn von 13,90 € solltest du nie fallen.</li>
+  </ol>
+ </section>
+</main>
+<footer class="wrap">Richtwerte, keine Garantie. Quellen: <a href="https://www.wandernundmehr.at/faq/kann-man-mit-onlogist-geld-verdienen">Onlogist-Provision max. 15 %</a>, <a href="https://www.mietwagen-talk.de/forum/thread/24009-mietwagen-%C3%BCberf-hrungsfahrer-mit-autofahren-geld-verdienen/?pageNo=3">Fahrerberichte zu 30–50 ct/km</a>, <a href="https://www.bike-magazin.de/touren/touren-tipps/autobahn-maut-vignette-brenner-das-kostet-der-biketrip-jetzt-in-den-suden/">Mautpreise 2026</a>, Kartengrundlage <a href="https://www.naturalearthdata.com">Natural Earth</a>.</footer>
+
+<script>
+{
+/*CITIES*/
+const CN={AT:'Österreich',CH:'Schweiz',IT:'Italien',FR:'Frankreich',NL:'Niederlande',BE:'Belgien',LU:'Luxemburg',DK:'Dänemark',CZ:'Tschechien',PL:'Polen',SI:'Slowenien',HU:'Ungarn'};
+const K={AT:{b:[[0,47.583,12.170],[0,47.800,13.000],[0,48.570,13.450],[0,47.550,9.700]],v:9.6,vn:'Vignette Österreich (1 Tag)'},
+CH:{b:[[0,47.570,7.600],[0,47.660,9.170]],v:44.5,vn:'Vignette Schweiz (Jahr)'},
+IT:{km:.08},FR:{b:[[0,48.574,7.810],[0,49.200,6.980],[0,47.590,7.550]],km:.10},
+NL:{b:[[0,51.830,6.240],[0,51.380,6.200],[0,52.310,7.160]]},BE:{b:[[0,50.750,6.020]]},LU:{b:[[0,49.710,6.500]]},
+DK:{b:[[0,54.820,9.360]]},CZ:{b:[[0,49.640,12.520],[0,50.900,14.150]],v:9.45,vn:'Vignette Tschechien (1 Tag)'},
+PL:{b:[[0,52.350,14.550],[0,51.150,14.990],[0,53.330,14.380]],km:.05},
+SI:{v:16,vn:'Vignette Slowenien (7 Tage)'},HU:{v:16,vn:'Vignette Ungarn (10 Tage)'}};
+const W={KUF:['Kufstein',47.583,12.170],BRN:['Brenner',47.003,11.505],BAS:['Basel',47.56,7.59],GOT:['Gotthard',46.56,8.57],CHI:['Chiasso',45.83,9.03],SBG:['Salzburg',47.80,13.00],VIL:['Villach',46.61,13.85],KAR:['Karawanken',46.44,14.04],PAS:['Passau',48.57,13.45],LNZ:['Linz',48.31,14.29],VIE:['Wien',48.21,16.37]};
+const PLZ={'01':[51.05,13.74],'02':[51.18,14.42],'03':[51.76,14.33],'04':[51.34,12.38],'06':[51.48,11.97],'07':[50.88,11.80],'08':[50.62,12.40],'09':[50.83,12.92],'10':[52.52,13.40],'12':[52.46,13.45],'13':[52.57,13.33],'14':[52.39,13.06],'15':[52.25,14.20],'16':[52.80,13.55],'17':[53.70,13.35],'18':[54.09,12.30],'19':[53.60,11.40],'20':[53.55,10.00],'21':[53.35,10.10],'22':[53.60,10.05],'23':[53.87,10.69],'24':[54.40,9.90],'25':[54.10,9.20],'26':[53.30,7.90],'27':[53.25,8.80],'28':[53.08,8.81],'29':[52.75,10.30],'30':[52.37,9.74],'31':[52.10,9.60],'32':[52.15,8.80],'33':[51.90,8.50],'34':[51.32,9.45],'35':[50.65,8.70],'36':[50.55,9.68],'37':[51.55,9.95],'38':[52.30,10.60],'39':[52.13,11.63],'40':[51.23,6.78],'41':[51.18,6.50],'42':[51.24,7.12],'44':[51.50,7.35],'45':[51.45,7.00],'46':[51.55,6.85],'47':[51.40,6.70],'48':[51.96,7.63],'49':[52.30,8.00],'50':[50.93,6.95],'51':[51.00,7.15],'52':[50.77,6.10],'53':[50.72,7.15],'54':[49.80,6.70],'55':[49.95,8.10],'56':[50.36,7.60],'57':[50.87,8.02],'58':[51.36,7.50],'59':[51.65,7.90],'60':[50.11,8.68],'61':[50.25,8.60],'63':[50.05,9.00],'64':[49.85,8.65],'65':[50.08,8.24],'66':[49.30,7.00],'67':[49.40,8.00],'68':[49.49,8.47],'69':[49.40,8.70],'70':[48.78,9.18],'71':[48.80,9.05],'72':[48.45,9.10],'73':[48.70,9.60],'74':[49.15,9.30],'75':[48.89,8.70],'76':[49.00,8.40],'77':[48.47,7.95],'78':[47.95,8.70],'79':[47.99,7.85],'80':[48.14,11.57],'81':[48.12,11.60],'82':[48.00,11.30],'83':[47.85,12.30],'84':[48.50,12.40],'85':[48.55,11.55],'86':[48.37,10.90],'87':[47.75,10.40],'88':[47.75,9.60],'89':[48.40,10.00],'90':[49.45,11.08],'91':[49.45,10.80],'92':[49.50,12.00],'93':[49.02,12.10],'94':[48.70,13.20],'95':[50.05,11.80],'96':[50.10,10.90],'97':[49.80,9.95],'98':[50.60,10.70],'99':[50.98,11.03]};
+const BIG=new Set(['München','Berlin','Hamburg','Köln','Frankfurt am Main','Stuttgart','Düsseldorf','Essen','Dortmund','Duisburg','Bochum','Leipzig','Bremen','Hannover','Nürnberg','Dresden','Wien','Mailand','Paris','Amsterdam','Brüssel','Zürich']);
+const A=[["MUC",48.354,11.786],["BER",52.366,13.503],["HAM",53.630,9.988],["DUS",51.289,6.767],["CGN",50.866,7.143],["FRA",50.038,8.562],["HAJ",52.461,9.685],["BRE",53.047,8.787],["STR",48.690,9.222],["VIE",48.110,16.570],["ZRH",47.458,8.555],["GVA",46.238,6.109],["LIN",45.445,9.277],["MXP",45.630,8.723],["VCE",45.505,12.352],["BLQ",44.535,11.289],["FCO",41.800,12.250],["NAP",40.886,14.291],["CDG",49.010,2.550],["LYS",45.726,5.091],["NCE",43.658,7.215],["AMS",52.310,4.768],["BRU",50.901,4.484],["CPH",55.618,12.656],["PRG",50.101,14.260],["WAW",52.166,20.967],["BUD",47.437,19.256],["LJU",46.224,14.458]];
+const $=i=>document.getElementById(i),N=i=>parseFloat(String($(i).value).replace(',','.'))||0;
+const norm=s=>s.trim().toLowerCase().replace(/\s+/g,' ');
+const dist=(a,b)=>{const r=Math.PI/180,dl=(b[1]-a[1])*r,dn=(b[2]-a[2])*r,x=Math.sin(dl/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const eur=v=>Math.round(v).toLocaleString('de-DE')+' €',eur2=v=>v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'};
+const pHM=s=>{s=String(s).trim().replace(',','.');if(!s)return null;if(s.includes(':')){const[a,b]=s.split(':');return(+a||0)+(+b||0)/60}const v=parseFloat(s);return isNaN(v)?null:v};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AL=[];for(const c of C){const n=norm(c[0]);AL.push([n,c]);const f=n.split(/[ (]/)[0];if(f!==n&&f.length>=4&&!AL.some(x=>x[0]===f))AL.push([f,c])}
+AL.sort((a,b)=>b[0].length-a[0].length);
+const wb=(t,n)=>{const i=t.indexOf(n);if(i<0)return false;const L=/[a-zäöüß]/;return!(i>0&&L.test(t[i-1]))&&!L.test(t[i+n.length]||'')};
+function resolve(s){const t=norm(s||'');if(!t)return null;
+ for(const[n,c] of AL)if(t===n)return{c,how:'Ort'};
+ for(const[n,c] of AL)if(wb(t,n))return{c,how:'Ort'};
+ const p=t.match(/\b(\d{5})\b/);if(p&&PLZ[p[1].slice(0,2)]){const q=PLZ[p[1].slice(0,2)];return{c:[`PLZ ${p[1]}`,q[0],q[1]],how:'PLZ-Gebiet'}}
+ for(const[n,c] of AL)if(n.startsWith(t)&&t.length>=3)return{c,how:'Ort'};
+ return null}
+$('cities').innerHTML=C.map(c=>`<option value="${esc(c[0])}">`).join('');
+const ymd=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+{const d0=new Date();d0.setDate(d0.getDate()+1);$('date').value=ymd(d0)}
+const ov={a:{h:'',c:''},r:{h:'',c:''},mode:{a:'auto',r:'auto'},sc:'rec'};let L0={};
+const SK='ueberf-settings-v3',sets=['home','veh','prov','tick','bc','fly','hand','cons','fp','food','hotel','hotelp','fuel','dt','rate'];
+try{const s=JSON.parse(localStorage.getItem(SK)||'{}');sets.forEach(k=>{if(k in s){const e=$(k);e.type==='checkbox'?e.checked=s[k]:e.value=s[k]}})}catch(e){}
+const save=()=>{try{const s={};sets.forEach(k=>{const e=$(k);s[k]=e.type==='checkbox'?e.checked:e.value});localStorage.setItem(SK,JSON.stringify(s))}catch(e){}};
+
+function airport(c){let b=null,bd=1e9;for(const a of A){const d=dist(c,a);if(d<bd){bd=d;b=a}}return bd<=70?{a:b,acc:Math.max(.45,bd/40+.25)}:null}
+const abroadKm=c=>{if(!c||!c[3])return 0;const bs=K[c[3]].b||K.AT.b;return Math.min(...bs.map(b=>dist(c,b)))*1.25};
+function options(o,t,rate){
+ const d=dist(o,t),rk=d*1.25,res=[];
+ const fk=(o[3]&&t[3]&&o[3]===t[3])?rk:abroadKm(o)+abroadKm(t),fo=fk>0;
+ if(d<25){res.push({k:'local',n:'Nahverkehr vor Ort',h:Math.max(.5,d/25+.3),c:($('dt').checked&&!o[3])?0:4,note:'S-/U-Bahn, Bus'});return res}
+ const tr=Math.max(0,Math.ceil(rk/130)-1),rh=rk/62+tr*.2+.35;
+ res.push({k:'reg',n:fo?'Nahverkehr (D-Ticket bis Grenze)':'Nahverkehr (D-Ticket)',h:rh,c:($('dt').checked?0:Math.min((rk-fk)*.2,90))+fk*.14,note:(tr?`ca. ${tr}× umsteigen`:'direkt möglich')+(fo?` · ab Grenze ca. ${Math.round(fk)} km Ticket`:''),bad:rk>650});
+ if(rk>60){let c=$('tick').value==='spar'?Math.max(17.99,rk*.085):Math.min(5+rk*.26,175);const bc=+$('bc').value;if(bc)c*=($('tick').value==='flex'&&bc===50)?.5:.75;
+  const alpR=['IT','SI','HU'].includes(o[3])||['IT','SI','HU'].includes(t[3]);
+  res.push({k:'ice',n:alpR?'EC / Railjet / ICE':'ICE / IC',h:alpR?rk*1.2/95+.6:rk*.96/140+.5,c:c,note:$('tick').value==='spar'?'Sparpreis':'Flexpreis'})}
+ const ao=airport(o),at=airport(t);
+ if(ao&&at&&ao.a!==at.a){const fd=dist(ao.a,at.a);if(fd>350)res.push({k:'fly',n:`Flug ${ao.a[0]} → ${at.a[0]}`,h:ao.acc+1+fd/700+.45+.3+at.acc,c:N('fly'),note:'inkl. Flughafenwege',ap:[ao.a[0],at.a[0]]})}
+ return res;
+}
+// Fahrroute mit Passstraßen und Transitländern
+function route(o,t){
+ const r={pts:[o,t],tr:new Set(),fix:[],itE:null,alp:false};if(!o||!t)return r;
+ const sp=new Set(['IT','SI','HU']);let F=null,G=null,rev=false;
+ if(sp.has(o[3]||'')&&o[3]!==t[3]){F=o;G=t;rev=true}else if(sp.has(t[3]||'')&&o[3]!==t[3]){F=t;G=o}
+ if(F){let w=[];
+  if(F[3]==='IT'){if(G[2]<9.6&&F[2]<10.2&&G[3]!=='AT'){w=(G[3]==='CH'?[]:[W.BAS]).concat([W.GOT,W.CHI]);r.tr.add('CH');r.itE=W.CHI}
+   else{w=(G[3]==='AT'?[]:[W.KUF]).concat([W.BRN]);r.tr.add('AT');r.fix.push(['Brenner-Streckenmaut',12.5]);r.itE=W.BRN}}
+  else if(F[3]==='SI'){w=[W.SBG,W.VIL,W.KAR];r.tr.add('AT');r.fix.push(['Tauern- und Karawanken-Maut',24])}
+  else if(F[3]==='HU'){w=[W.PAS,W.LNZ,W.VIE];r.tr.add('AT')}
+  if(rev)w=w.slice().reverse();r.pts=[o,...w,t];r.via=w}
+ const al=p=>p[1]<47.9&&p[1]>45.8&&p[2]>6&&p[2]<16;
+ r.alp=r.pts.some(al)||r.tr.has('AT')||r.tr.has('CH')||['AT','CH','IT','SI'].includes(o[3])||['AT','CH','IT','SI'].includes(t[3]);
+ let s=0;for(let i=1;i<r.pts.length;i++)s+=dist(r.pts[i-1],r.pts[i]);r.km=Math.round(s*(r.pts.length>2?1.15:1.22));
+ return r}
+function tolls(o,t,rt,km,dh){
+ const it=[];if(!o||!t)return it;const ccs=new Set(rt.tr),add=(n,v)=>{if(v>0)it.push([n,v])};
+ for(const c of[o,t])if(c[3])ccs.add(c[3]);
+ for(const cc of ccs){const k=K[cc];if(k.v)add(cc==='AT'&&dh>10?'Vignette Österreich (10 Tage)':k.vn,cc==='AT'&&dh>10?12.8:k.v);
+  if(k.km){let x=0;if(o[3]===cc&&t[3]===cc)x=km;else for(const c of[o,t])if(c[3]===cc){const e=cc==='IT'?(rt.itE||W.BRN):k.b.reduce((a,b)=>dist(c,b)<dist(c,a)?b:a);x+=dist(c,e)*1.2}
+   add(`Autobahnmaut ${CN[cc]} (ca. ${Math.round(x)} km)`,x*k.km)}}
+ for(const f of rt.fix)add(f[0],f[1]);
+ const xs=new Set();for(const c of[o,t])if(c[4]&&!xs.has(c[0])){xs.add(c[0]);add(`Sondermaut Richtung ${c[0]}`,c[4])}
+ return it}
+// Stauprognose nach Regeln
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(y,mo-1,da,12)}
+function holiday(d){const y=d.getFullYear(),m=d.getMonth()+1,dd=d.getDate(),md=m*100+dd,E=easter(y),diff=(d-E)/864e5;
+ if(md>=701&&md<=915)return'Sommerferien';if(md>=1220||md<=106)return'Weihnachtsferien';if(diff>=-9&&diff<=8)return'Osterferien';if(diff>=47&&diff<=61)return'Pfingstferien';if(md>=1026&&md<=1106)return'Herbstferien';
+ if(m===2&&dd>=10&&dd<=24)return'Winterferien';return''}
+function traffic(day,h0,dh,rt,fr,to){
+ const it=[],add=(n,m,s,risk)=>{if(m>0)it.push({n,m,s,risk})};
+ const d=new Date(day.getTime()),dow=d.getDay(),m=d.getMonth()+1,wk=dow>=1&&dow<=5,h1=h0+dh,hol=holiday(d);
+ add('Baustellen und Unfälle',dh*60*.05,'Grundpuffer 5 % der Fahrzeit');
+ if(wk&&fr&&BIG.has(fr[0])&&h0>=6.5&&h0<=9)add(`Berufsverkehr in ${fr[0]}`,20,'Abfahrt in der Hauptverkehrszeit');
+ if(wk&&to&&BIG.has(to[0])&&h1>=15.5&&h1<=18.75)add(`Berufsverkehr in ${to[0]}`,25,'Ankunft in der Hauptverkehrszeit');
+ if(dow===5&&h1>13&&h0<19)add('Freitagnachmittag',dh*60*.1,'Pendler und Wochenendverkehr');
+ if(hol){add(`Ferienreiseverkehr (${hol})`,dh*60*.1,'mehr Verkehr auf den Fernstraßen',true);if(dow===6||dow===5||dow===0)add('Wochenende in den Ferien',dh*60*.1,'An- und Abreisetage',true)}
+ if(rt.alp&&hol==='Sommerferien'&&dow===6)add('Samstag in den Sommerferien',90,'Brenner, Tauern, Fernpass und A8 sind oft dicht',true);
+ if(rt.alp&&(m===12||m<=3)&&(dow===6||dow===0||hol))add('Skiverkehr in den Alpen',45,'Wochenende oder Ferien im Winter',true);
+ if(rt.alp&&(m===12||m<=2))add('Winterwetter in den Alpen',20,'Schnee, Winterreifen- oder Kettenpflicht möglich',true);
+ add('Eigener Puffer',N('jam'),'aus deiner Eingabe');
+ return{it,min:it.reduce((a,b)=>a+b.m,0)}}
+const bahn=(a,b,dt)=>`https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=${encodeURIComponent(a)}&zo=${encodeURIComponent(b)}&kl=2&hd=${encodeURIComponent(dt)}&hza=D&ar=false&s=true&d=false&fm=false&bp=false`;
+const gmap=(a,b,mode)=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(a)}&destination=${encodeURIComponent(b)}&travelmode=${mode||'driving'}`;
+const gfly=(a,b,dd)=>`https://www.google.com/travel/flights?q=${encodeURIComponent(`Flüge von ${a} nach ${b} am ${dd}`)}&hl=de`;
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+let day0=new Date();
+const at=(dayIdx,h)=>{const t=new Date(day0.getFullYear(),day0.getMonth(),day0.getDate()+dayIdx,0,0);return new Date(t.getTime()+h*3600e3)};
+const clockT=t=>String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+const clock=(dayIdx,h)=>{const t=at(dayIdx,h);const dd=Math.round((new Date(t.getFullYear(),t.getMonth(),t.getDate())-new Date(day0.getFullYear(),day0.getMonth(),day0.getDate()))/864e5);return clockT(t)+(dd?` (${WD[t.getDay()]})`:'')};
+const isoAt=(dayIdx,h)=>{const t=at(dayIdx,h);return `${ymd(t)}T${clockT(t)}:00`};
+function pick(list,mode){if(!list.length)return null;if(mode!=='auto'){const m=list.find(x=>x.k===mode);if(m)return m}return list[0]}
+
+let MAP=null,last=null;
+function calc(){
+ save();
+ const hr=resolve($('home').value),frr=resolve($('from').value),tor=resolve($('to').value);
+ const home=hr&&hr.c,fr=frr&&frr.c,to=tor&&tor.c,rate=N('rate'),prov=Math.min(N('prov'),90)/100;
+ const hint=(id,r,v)=>{const e=$(id);e.className='hint'+(r||!v.trim()?'':' bad');e.textContent=!v.trim()?'':r?`erkannt: ${r.c[0]}${r.c[3]?' ('+CN[r.c[3]]+')':''}${r.how==='PLZ-Gebiet'?' · ungefähr':''}`:'Ort nicht erkannt: Stadt oder PLZ ergänzen'};
+ hint('fromk',frr,$('from').value);hint('tok',tor,$('to').value);
+ const warn=[];if(!home)warn.push('Start nicht erkannt: in den Einstellungen eine Stadt eintragen.');
+ day0=new Date(`${$('date').value||ymd(new Date())}T00:00`);
+ const st=pHM($('start').value)??6.5,nx=pHM($('next').value)??7,flowSel=$('flow').value;
+ const ext=k=>{const oh=pHM(ov[k].h),oc=ov[k].c===''?null:parseFloat(String(ov[k].c).replace(',','.'));return{oh,oc:(oc!=null&&!isNaN(oc))?oc:null}};
+ const lists={a:home&&fr?options(home,fr,rate):[],r:to&&home?options(to,home,rate):[]};
+ const rt=route(fr,to);
+ const LV=window.LIVE||{},LR=LV.route&&LV.route.key===(fr&&to?$('from').value+'|'+$('to').value:'')?LV.route:null;
+ let roadKm=N('km'),est=false;if(LR&&!roadKm)roadKm=Math.round(LR.km);if(!roadKm&&fr&&to){roadKm=rt.km;est=true}
+ const sp=+$('veh').value||85,dh=LR?LR.freeH:roadKm/sp,pause=Math.floor(dh/2)*.25,hand=N('hand')*2/60,base=dh+pause+hand;
+ const fuel=roadKm*N('cons')/100*N('fp'),tl=tolls(fr,to,rt,roadKm,dh),toll=tl.reduce((a,b)=>a+b[1],0),pass=$('fuel').checked,aus=fuel+toll;
+ const abroad=(fr&&fr[3])||(to&&to[3]);
+ const legv=(k,p)=>{const e=ext(k);return{p,h:e.oh??(p?p.h:0),c:e.oc??(p?p.c:0),man:e.oh!=null||e.oc!=null}};
+ const plan=(A,R,flow)=>{let dd=0,ds=st+A.h;if(flow==='ovpick'){dd=1;ds=nx}
+  const tf=LR?{it:[{n:'Live-Verkehr laut TomTom',m:LR.delayMin,s:`für Abfahrt ${LR.when}`,risk:LR.delayMin>15},...LR.jams.map(j=>({n:j.n,m:j.m,s:j.s,risk:true})),...(N('jam')?[{n:'Eigener Puffer',m:N('jam'),s:'aus deiner Eingabe'}]:[])],min:LR.delayMin+N('jam'),live:1}:traffic(at(dd,0),ds+hand/2,dh+pause,rt,fr,to),drive=base+tf.min/60;
+  let rd=dd,rs=ds+drive;if(flow==='ovdest'){rd=1;rs=nx}
+  return{flow,dd,ds,drive,tf,rd,rs,end:rs+R.h,tot:A.h+drive+R.h,night:flow!=='same'}};
+ const evalc=(pa,pr)=>{const A=legv('a',pa),R=legv('r',pr);let P;
+  if(flowSel==='auto'){P=plan(A,R,'same');if(P.tot>N('hotel')&&N('hotel')>0||P.end>23.5)P=plan(A,R,st+A.h>=17?'ovpick':'ovdest')}else P=plan(A,R,flowSel);
+  const cash=A.c+R.c+N('food')*(P.night?2:1)+(P.night?N('hotelp'):0)+(pass?0:aus),price=(P.tot*rate+cash)/(1-prov);
+  let pen=0;const late=P.end>23,longReg=[A,R].some(x=>x.p&&x.p.k==='reg'&&x.h>6);
+  if(late)pen+=(P.end-23)*30;if(P.flow==='ovpick'&&st+A.h>23.5)pen+=30;for(const x of[A,R]){if(x.p&&x.p.k==='reg'&&x.h>6)pen+=(x.h-6)*15;if(x.p&&x.p.k==='fly')pen+=20}
+  return{A,R,P,tot:P.tot,cash,price,late,longReg,score:price+pen,endAbs:P.rd*24+P.end}};
+ const opts=k=>lists[k].length?lists[k]:[null],combos=[];
+ for(const pa of opts('a'))for(const pr of opts('r'))combos.push(evalc(pa,pr));
+ const by=f=>combos.reduce((a,b)=>f(b,a)<0?b:a);
+ const sc={cheap:by((x,y)=>x.cash-y.cash||x.tot-y.tot),fast:by((x,y)=>(x.endAbs-y.endAbs)||(x.tot-y.tot)||(x.cash-y.cash)),rec:by((x,y)=>x.score-y.score)};
+ const cur=ov.sc==='custom'?evalc(pick(lists.a,ov.mode.a),pick(lists.r,ov.mode.r)):sc[ov.sc||'rec'];
+ const L={a:{list:lists.a,...cur.A},r:{list:lists.r,...cur.R}},P=cur.P,tot=cur.tot,costs=cur.cash,price=cur.price;
+ const hc=P.flow==='ovpick'?(fr?fr[0]:'Abholort'):(to?to[0]:'Zielort');
+ if(P.night)warn.push(`Mit Übernachtung in ${hc}: Hotel ${eur(N('hotelp'))} und Verpflegung für zwei Tage sind eingerechnet.`);
+ if(dh>9)warn.push('Mehr als 9 Stunden reine Fahrzeit. Für PKW gilt keine Lenkzeitpflicht, plan aber trotzdem eine Übernachtung unterwegs ein.');
+ if(cur.longReg)warn.push('In dieser Variante bist du sehr lange im Nahverkehr unterwegs.');
+ if(frr&&frr.how==='PLZ-Gebiet'||tor&&tor.how==='PLZ-Gebiet')warn.push('Ein Ort wurde nur über die Postleitzahl erkannt. Die km sind dadurch ungefähr, trag am besten die km aus dem Auftrag ein.');
+ const keep=price*(1-prov)-costs,eff=tot?keep/tot:0;
+ $('price').textContent=roadKm?eur(Math.ceil(price/5)*5):'–';
+ $('pricesub').textContent=roadKm?`${roadKm.toLocaleString('de-DE')} km${est?' (geschätzt)':''} · ${eur2(price/roadKm)} pro km · inkl. ${Math.round(prov*100)} % Provision`:'Abhol- und Zielort eingeben';
+ $('ausl').textContent=roadKm?(pass?`Nur die reine Überführung. Dazu kommen ca. ${eur(aus)} Auslagen gegen Beleg (Sprit ${eur(fuel)}${toll?`, Maut ${eur(toll)}`:''}), die nachgereicht werden.`:`Sprit${toll?' und Maut':''} (ca. ${eur(aus)}) sind im Preis enthalten.`):'';
+ $('fh').textContent=hm(tot);$('fc').textContent=eur(costs);$('fe').textContent=eur2(eff);
+ const seg=[['Anreise',L.a.h,'#e6f5c8','#00463c'],['Überführung',P.drive,'#9be0b5','#00463c'],['Rückreise',L.r.h,'#ff6f59','#2a0a04']];
+ const nightAt=P.flow==='ovpick'?1:P.flow==='ovdest'?2:-1;
+ $('tl').innerHTML=seg.map((s,i)=>(i===nightAt?`<div class="night" style="flex:${Math.max(tot*.12,.6)}">Nacht</div>`:'')+`<div style="flex:${Math.max(s[1],.05)};background:${s[2]};color:${s[3]}">${s[1]/tot>.16?hm(s[1]):''}</div>`).join('');
+ $('tlleg').innerHTML=`<span><i style="background:#fff"></i>los ${clock(0,st)}</span><span><i style="background:${seg[0][2]}"></i>Anreise ${hm(L.a.h)}</span>`+(P.flow==='ovpick'?`<span>Hotel in ${esc(hc)}, weiter ${clock(1,nx)}</span>`:'')+`<span><i style="background:${seg[1][2]}"></i>Überführung ${hm(P.drive)}</span>`+(P.flow==='ovdest'?`<span>Hotel in ${esc(hc)}, weiter ${clock(1,nx)}</span>`:'')+`<span><i style="background:${seg[2][2]}"></i>Rückreise ${hm(L.r.h)}</span><span>zurück ca. ${clock(P.rd,P.end)}</span>`;
+ $('warn').innerHTML=warn.map(esc).join('<br>');
+ // Varianten
+ const why=[],c=sc.cheap,f=sc.fast,r=sc.rec,same=(x,y)=>x.A.p===y.A.p&&x.R.p===y.R.p&&x.P.flow===y.P.flow;
+ if(same(c,f)&&same(r,c))why.push('Hier ist die günstigste Variante zugleich die schnellste.');
+ else{if(!same(r,c)){const d2=c.tot-r.tot,dc=r.cash-c.cash;if(d2>0)why.push(`Spart ${hm(d2)} Einsatzzeit gegenüber der günstigsten Variante${dc>0?` für ${eur(dc)} mehr Reisekosten`:''}.`)}
+  if(!same(r,f)){const d2=r.endAbs-f.endAbs,dc=f.cash-r.cash;if(d2>0&&dc>0)why.push(`Ist nur ${hm(d2)} später zurück als die schnellste, kostet aber ${eur(dc)} weniger.`)}
+  if(c.late&&!r.late)why.push('Du bist vor 23 Uhr zu Hause.');if(c.longReg&&!r.longReg)why.push('Keine Nahverkehrsfahrt über 6 Stunden, also weniger Risiko durch verpasste Anschlüsse.')}
+ if(same(r,f)&&!same(c,f))why.unshift('Die schnellste Variante lohnt sich hier auch beim Preis.');
+ if(!why.length)why.push(`Bestes Verhältnis aus Zeit und Kosten bei ${eur(rate)} pro Stunde.`);
+ const fl=x=>x.P.flow==='same'?'an einem Tag':x.P.flow==='ovpick'?'Nacht am Abholort':'Nacht am Zielort';
+ const card=(k,t,x,w)=>`<div class="sc${(ov.sc||'rec')===k?' on':''}"><h3>${t}</h3><div class="mode">Hin: ${esc(x.A.p?x.A.p.n:'eigene Werte')}<br>Zurück: ${esc(x.R.p?x.R.p.n:'eigene Werte')}<br>Ablauf: ${fl(x)}</div>
+  <div class="kv"><span>Zurück</span><b>${clock(x.P.rd,x.P.end)}</b><span>Einsatzzeit</span><b>${hm(x.tot)}</b><span>Reisekosten</span><b>${eur(x.cash)}</b><span>Angebotspreis</span><b>${eur(Math.ceil(x.price/5)*5)}</b></div>
+  ${w?`<p class="note">${w}</p>`:''}<button type="button" data-sc="${k}">${(ov.sc||'rec')===k?'Wird verwendet':'Diese Variante nehmen'}</button></div>`;
+ $('scen').innerHTML=roadKm?card('cheap','Am günstigsten',c,'Wenigste Ausgaben für dich, dafür meist mehr Zeit.')+card('fast','Am schnellsten',f,'Früheste Rückkehr nach Hause.')+card('rec','Empfohlen',r,why.map(esc).join(' ')):'';
+ $('scnote').textContent=ov.sc==='custom'?'Du hast unten eigene Verkehrsmittel gewählt. Tipp auf eine Variante, um zurückzuwechseln.':'';
+ // Etappen
+ const hn=$('home').value.trim()||'München Hauptbahnhof',fn=$('from').value.trim(),tn=$('to').value.trim(),dd=$('date').value;
+ const legHTML=(key,title,a,b,di,t0)=>{const l=L[key];
+  const rows=l.list.length?l.list.map(x=>`<label class="opt${x===l.p?' best':''}${x.bad?' na':''}"><span><input type="radio" name="m${key}" value="${x.k}" ${x===l.p?'checked':''} style="width:auto;min-height:0;margin-right:6px">${esc(x.n)}<small>${esc(x.note)}</small></span><span>${hm(x.h)}</span><span>${eur(x.c)}</span></label>`).join(''):'<div class="opt na">Keine Schätzung möglich, bitte Werte eintragen.</div>';
+  const ap=l.list.find(x=>x.k==='fly');
+  return `<div class="leg"><h3>${title}</h3><div class="rt">${esc(a)} → ${esc(b)} · ab ca. ${clock(di,t0)}</div>${rows}
+  <div class="links"><a href="${bahn(a,b,isoAt(di,t0))}" target="_blank" rel="noopener">bahn.de</a><a href="${gmap(a,b,'transit')}" target="_blank" rel="noopener">Google Maps ÖPNV</a>${ap?`<a href="${gfly(ap.ap[0],ap.ap[1],dd)}" target="_blank" rel="noopener">Flüge suchen</a>`:''}</div>
+  <div class="ovr"><div><label for="${key}h">Echte Dauer (h:mm)</label><input id="${key}h" data-k="${key}" data-f="h" placeholder="${hm(l.p?l.p.h:0).replace(' h','')}" value="${esc(ov[key].h)}"></div><div><label for="${key}c">Echte Kosten €</label><input id="${key}c" data-k="${key}" data-f="c" inputmode="decimal" placeholder="${l.p?Math.round(l.p.c):0}" value="${esc(ov[key].c)}"></div></div>
+  ${(LV.bahn&&LV.bahn[key])?LV.bahn[key]:''}
+  ${l.man?'<p class="note">Rechnet mit deinen eingetragenen Werten.</p>':''}</div>`};
+ const driveLeg=`<div class="leg"><h3>Überführung</h3><div class="rt">${esc(fn)} → ${esc(tn)} · ab ca. ${clock(P.dd,P.ds)}</div>
+  <div class="opt"><span>Fahrt ${roadKm.toLocaleString('de-DE')} km<small>${LR?'Strecke und Zeit live von TomTom':`Ø ${sp} km/h`}${est?' · km geschätzt':''}${rt.via?' · über '+rt.via.map(w=>w[0]).join(', '):''}</small></span><span>${hm(dh)}</span><span></span></div>
+  <div class="opt"><span>Pausen<small>15 Min. je 2 Std.</small></span><span>${hm(pause)}</span><span></span></div>
+  <div class="opt"><span>Übergabe und Protokoll<small>an beiden Enden</small></span><span>${hm(hand)}</span><span></span></div>
+  <div class="opt"><span>Verkehr laut Prognose<small>siehe Verkehrslage</small></span><span>${hm(P.tf.min/60)}</span><span></span></div>
+  <div class="opt"><span>Sprit (Schätzung)<small>${N('cons')} l/100 km · ${eur2(N('fp'))}/l${pass?' · gegen Beleg':''}</small></span><span></span><span>${eur(fuel)}</span></div>
+  ${tl.map(x=>`<div class="opt"><span>${esc(x[0])}<small>Richtwert${pass?' · gegen Beleg':''}</small></span><span></span><span>${eur(x[1])}</span></div>`).join('')}
+  ${abroad&&!tl.length?'<div class="opt na"><span>Keine Autobahnmaut für PKW auf dieser Strecke</span></div>':''}
+  <div class="opt"><span><b>Auslagen ${pass?'gegen Beleg':'im Preis'}</b></span><span></span><span><b>${eur(aus)}</b></span></div>
+  <div class="links"><a href="${gmap(fn,tn)}" target="_blank" rel="noopener">Route in Google Maps</a></div>
+  <p class="note">Steht im Auftrag eine km-Zahl, trag sie oben ein: dann wird genauer gerechnet.${abroad?' Maut ist ein Richtwert.':''}</p></div>`;
+ L0={a:L.a.p?L.a.p.k:'auto',r:L.r.p?L.r.p.k:'auto'};
+ const act=document.activeElement&&document.activeElement.id;
+ $('legs').innerHTML=legHTML('a','Anreise',hn,fn,0,st)+driveLeg+legHTML('r','Rückreise',tn,hn,P.rd,P.rs);
+ if(act&&/^[ar][hc]$/.test(act)){const e=$(act);e.focus();e.setSelectionRange(e.value.length,e.value.length)}
+ // Verkehrslage
+ const dday=at(P.dd,0);
+ $('traffic').innerHTML=roadKm?`<div id="livebox"></div><h3>Verkehrslage am ${WD[dday.getDay()]}, ${dday.toLocaleDateString('de-DE')}</h3><div class="tot">+ ${hm(P.tf.min/60)}</div><p class="note">auf ${hm(base)} Fahrt, Abfahrt ca. ${clock(P.dd,P.ds)}</p>
+  ${P.tf.it.map(x=>`<div class="trow${x.risk?' risk':''}"><span>${esc(x.n)}<small>${esc(x.s)}</small></span><span>+ ${Math.round(x.m)} min</span></div>`).join('')}
+  <p class="note">${P.tf.live?'Live-Daten von TomTom.':'Regeln wie in der Stauprognose, keine Live-Daten.'} Aktuell prüfen: <a href="${gmap(fn,tn)}" target="_blank" rel="noopener">Google Maps mit Live-Verkehr</a>, <a href="https://www.adac.de/verkehr/stau-baustellen/stauprognose/" target="_blank" rel="noopener">ADAC-Stauprognose</a>, <a href="https://verkehr.autobahn.de" target="_blank" rel="noopener">Baustellen auf autobahn.de</a>${rt.tr.has('AT')||(fr&&fr[3]==='AT')||(to&&to[3]==='AT')?', <a href="https://www.asfinag.at/verkehr/" target="_blank" rel="noopener">ASFINAG Österreich</a>':''}.</p>`:'<p class="note">Abhol- und Zielort eingeben.</p>';
+ // Markt
+ const mk=[.3,.4,.5,.6,.8].map(k=>{const p=k*roadKm,v=tot?(p*(1-prov)-costs)/tot:0;return{k,p,v}});
+ const mx=Math.max(30,...mk.map(m=>m.v),rate);
+ $('mkt').innerHTML=roadKm?mk.map(m=>`<div class="bar"><span>${(m.k*100).toFixed(0)} ct/km</span><div class="tr"><div class="fl${m.v<13.9?' low':''}" style="width:${Math.max(0,m.v)/mx*100}%"></div><div class="mk" style="left:${13.9/mx*100}%"></div></div><b>${eur2(m.v)}/h</b></div>`).join('')+`<p class="note">Bei ${eur(Math.ceil(price/5)*5)} (dein Angebot) wären es ${eur2(price/roadKm)} pro km. Marktpreise ${mk.map(m=>m.k*100+' ct = '+eur(m.p)).join(', ')}.</p>`:'';
+ $('otext').textContent=roadKm?`Fahrzeugüberführung von ${fn} nach ${tn} (ca. ${roadKm} km) am ${dd?new Date(dd+'T12:00').toLocaleDateString('de-DE'):''}.\nMein Angebot: ${eur(Math.ceil(price/5)*5)} netto für die reine Überführung inkl. An- und Abreise.\n${pass?`${toll?'Kraftstoff und Maut/Vignetten werden':'Kraftstoff wird'} gegen Beleg nachgereicht (geschätzt ca. ${eur(aus)}).`:`Kraftstoff${toll?' und Maut':''} sind enthalten.`}${P.flow==='ovpick'?`\nÜbernahme am Vorabend möglich, Abfahrt am ${at(1,0).toLocaleDateString('de-DE')} gegen ${clockT(at(1,nx))} Uhr.`:''}\nÜbergabe mit Protokoll und Fotos an beiden Enden.`:'';
+ last={home,fr,to,rt,risk:P.tf.it.some(x=>x.risk)};drawMap();
+ window.onCalc&&window.onCalc({home,fr,to,rt,hn,fn,tn,tA:isoAt(0,st),tD:isoAt(P.dd,P.ds),tR:isoAt(P.rd,P.rs),live:LV});
+}
+// Karte
+const PJ=(lat,lon)=>[(lon-10)*Math.cos(50*Math.PI/180)*10,-(lat-50)*10];
+function drawMap(){
+ const svg=$('map');if(!svg||!last)return;const Wd=svg.clientWidth||600,Ht=svg.clientHeight||380;
+ const {home,fr,to,rt}=last,pts=[home,fr,to,...(rt.via||[])].filter(Boolean);
+ let pp=pts.map(p=>PJ(p[1],p[2]));if(!pp.length)pp=[PJ(50,10)];
+ let x0=Math.min(...pp.map(p=>p[0])),x1=Math.max(...pp.map(p=>p[0])),y0=Math.min(...pp.map(p=>p[1])),y1=Math.max(...pp.map(p=>p[1]));
+ const minS=18;if(x1-x0<minS){const m=(x0+x1)/2;x0=m-minS/2;x1=m+minS/2}if(y1-y0<minS*.7){const m=(y0+y1)/2;y0=m-minS*.35;y1=m+minS*.35}
+ const pad=.22,sx=x1-x0,sy=y1-y0;x0-=sx*pad;x1+=sx*pad;y0-=sy*pad;y1+=sy*pad;
+ const s=Math.min(Wd/(x1-x0),Ht/(y1-y0)),ox=(Wd-(x1-x0)*s)/2-x0*s,oy=(Ht-(y1-y0)*s)/2-y0*s;
+ const T=p=>{const q=PJ(p[1],p[2]);return[q[0]*s+ox,q[1]*s+oy]};
+ const land=(MAP||[]).map(c=>`<path d="${c[1]}" fill="${c[0]==='DE'?'var(--land2)':'var(--land)'}" stroke="var(--bord)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('');
+ const line=(a,col,dash,w)=>`<polyline points="${a.map(p=>T(p).map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${dash?'stroke-dasharray="7 6"':''}/>`;
+ let g='';
+ if(home&&fr)g+=line([home,fr],'var(--acc)',1,3);
+ if(to&&home)g+=line([to,home],'var(--coral)',1,3);
+ if(fr&&to)g+=line(rt.pts,'var(--g)',0,5)+line(rt.pts,'#9be0b5',0,1.5);
+ if(last.risk&&rt.via)for(const w of rt.via.filter(w=>['Brenner','Kufstein','Gotthard','Salzburg','Villach'].includes(w[0]))){const q=T(w);g+=`<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="var(--coral)" opacity=".35"/><circle cx="${q[0]}" cy="${q[1]}" r="4" fill="var(--coral)"/><text x="${q[0]+10}" y="${q[1]+4}" class="lbl2">${esc(w[0])}: Stau-Risiko</text>`}
+ else if(rt.via)for(const w of rt.via){const q=T(w);g+=`<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="var(--g)"/><text x="${q[0]+7}" y="${q[1]+4}" class="lbl2">${esc(w[0])}</text>`}
+ const mk=(p,t,col,dy)=>{if(!p)return'';const q=T(p);const right=q[0]<Wd-150;return`<circle cx="${q[0]}" cy="${q[1]}" r="7" fill="${col}" stroke="var(--sea)" stroke-width="2"/><text x="${q[0]+(right?11:-11)}" y="${q[1]+dy}" text-anchor="${right?'start':'end'}">${esc(t)}</text><text x="${q[0]+(right?11:-11)}" y="${q[1]+dy+15}" text-anchor="${right?'start':'end'}" class="lbl2">${esc(p[0])}</text>`};
+ const same=home&&fr&&dist(home,fr)<15;
+ g+=mk(home,same?'Start, Ende und Abholung':'Start und Ende','var(--ink)',-4)+(same?'':mk(fr,'Abholung','var(--acc)',-4))+mk(to,'Abgabe','var(--coral)',-4);
+ svg.setAttribute('viewBox',`0 0 ${Wd} ${Ht}`);
+ svg.innerHTML=`<g transform="translate(${ox.toFixed(1)},${oy.toFixed(1)}) scale(${s.toFixed(3)})">${land}</g>${g}`;
+}
+fetch('map.json').then(r=>r.ok?r.json():null).then(d=>{if(d){MAP=d;drawMap()}}).catch(()=>{});
+const ro=new ResizeObserver(()=>drawMap());ro.observe($('map'));
+let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(calc,150)};
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.k){ov[t.dataset.k][t.dataset.f]=t.value;later();return}if(t.name==='ma'||t.name==='mr'){const o=t.name[1]==='a'?'r':'a';ov.mode[t.name[1]]=t.value;ov.mode[o]=L0[o]||'auto';ov.sc='custom';calc();return}later()});
+document.addEventListener('change',e=>{const t=e.target;if(t.name==='ma'||t.name==='mr'||(t.dataset&&t.dataset.k))return;calc()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sc]');if(b){ov.sc=b.dataset.sc;calc()}const q=e.target.closest('[data-day]');if(q){const t=new Date();t.setDate(t.getDate()+(+q.dataset.day));$('date').value=ymd(t);calc()}});
+$('date').addEventListener('click',()=>{try{$('date').showPicker()}catch(e){}});
+$('sw').addEventListener('click',()=>{const a=$('from').value;$('from').value=$('to').value;$('to').value=a;calc()});
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('otext').textContent);$('cp').textContent='Kopiert'}catch(e){$('cp').textContent='Bitte markieren'}setTimeout(()=>$('cp').textContent='Kopieren',1800)});
+window.RECHNER={ov,calc:()=>calc()};
+calc();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#f input,#f select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
