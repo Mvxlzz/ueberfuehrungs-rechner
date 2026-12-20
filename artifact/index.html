@@ -84,6 +84,8 @@ footer{padding:22px 0 40px;font-size:13px;color:var(--mut)}
 footer a{color:var(--acc)}
 @media(max-width:600px){.figs b{font-size:19px}.bar{grid-template-columns:4.5em minmax(0,1fr) 6.5em;font-size:14px}}
 
+.calc{margin:14px 0 6px;border-top:1px solid rgba(255,255,255,.18);padding-top:10px;color:#fff}.calc h4{margin:10px 0 4px;font-size:13px;color:var(--lime);text-transform:uppercase;letter-spacing:.04em}.cr{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:3px 0}.cr span{color:#d7ebe4}.cr small{color:#a9cfc3}.cr b{font-variant-numeric:tabular-nums;white-space:nowrap}.cr.sum{border-top:1px solid rgba(255,255,255,.18)}.cr.tot{border-top:1px solid rgba(255,255,255,.35);font-size:16px}.cr.tot span{color:#fff;font-weight:600}.cn{font-size:12.5px;color:#a9cfc3;margin:6px 0 0}
+
 :root{--sea:light-dark(#dfeceb,#0a1f22);--land:light-dark(#f7faf8,#16282a);--land2:light-dark(#ffffff,#1d3431);--bord:light-dark(#b9cbc6,#2f4844)}
 .hint{font-size:13px;color:var(--lime);margin-top:4px;min-height:1.2em}
 .hint.bad{color:var(--coral)}
@@ -139,6 +141,7 @@ footer a{color:var(--acc)}
      <div><b id="fc">–</b><span>Reisekosten im Preis</span></div>
      <div><b id="fe">–</b><span>dir bleiben pro Std.</span></div>
     </div>
+    <div class="calc" id="calc"></div>
     <div class="tl" id="tl"></div>
     <div class="legend" id="tlleg"></div>
     <div class="warn" id="warn"></div>
@@ -390,10 +393,25 @@ function calc(){
  if(dh>9)warn.push('Mehr als 9 Stunden reine Fahrzeit. Für PKW gilt keine Lenkzeitpflicht, plan aber trotzdem eine Übernachtung unterwegs ein.');
  if(cur.longReg)warn.push('In dieser Variante bist du sehr lange im Nahverkehr unterwegs.');
  if(frr&&frr.how==='PLZ-Gebiet'||tor&&tor.how==='PLZ-Gebiet')warn.push('Ein Ort wurde nur über die Postleitzahl erkannt. Die km sind dadurch ungefähr, trag am besten die km aus dem Auftrag ein.');
- const keep=price*(1-prov)-costs,eff=tot?keep/tot:0;
+ const P5=Math.ceil(price/5)*5,keep=P5*(1-prov)-costs,eff=tot?keep/tot:0;
  $('price').textContent=roadKm?eur(Math.ceil(price/5)*5):'–';
  $('pricesub').textContent=roadKm?`${roadKm.toLocaleString('de-DE')} km${est?' (geschätzt)':''} · ${eur2(price/roadKm)} pro km · inkl. ${Math.round(prov*100)} % Provision`:'Abhol- und Zielort eingeben';
  $('ausl').textContent=roadKm?(pass?`Nur die reine Überführung. Dazu kommen ca. ${eur(aus)} Auslagen gegen Beleg (Sprit ${eur(fuel)}${toll?`, Maut ${eur(toll)}`:''}), die nachgereicht werden.`:`Sprit${toll?' und Maut':''} (ca. ${eur(aus)}) sind im Preis enthalten.`):'';
+ {const A=cur.A,R=cur.R,food=N('food')*(P.night?2:1),hot=P.night?N('hotelp'):0,labor=tot*rate,sub=labor+costs,pv=P5*prov,row=(a,b,c2)=>`<div class="cr${c2?' '+c2:''}"><span>${a}</span><b>${b}</b></div>`;
+  const parts=[A.c?`Anreise ${eur(A.c)}`:'',R.c?`Rückreise ${eur(R.c)}`:'',food?`Verpflegung ${eur(food)}`:'',hot?`Hotel ${eur(hot)}`:'',!pass&&aus?`Sprit/Maut ${eur(aus)}`:''].filter(Boolean).join(', ');
+  $('calc').innerHTML=roadKm?`<h4>So setzt sich der Preis zusammen</h4>`
+   +row(`Einsatzzeit ${hm(tot)} × ${eur2(rate)}`,eur2(labor))
+   +row(`+ Reisekosten${parts?` <small>(${esc(parts)})</small>`:''}`,eur2(costs))
+   +row('= Deine Kosten inkl. Zeit',eur2(sub),'sum')
+   +row(`+ Provision ${Math.round(prov*100)} % und Aufrundung auf 5 €`,eur2(P5-sub))
+   +row('= Angebotspreis netto',eur(P5),'tot')
+   +`<h4>Was dir bleibt</h4>`
+   +row('Angebotspreis netto',eur(P5))
+   +row(`− Provision ${Math.round(prov*100)} %`,'−'+eur2(pv))
+   +row('− Reisekosten',`−${eur2(costs)}`)
+   +row('= Dein Gewinn vor Steuern',eur2(keep),'tot')
+   +row(`= pro Stunde Einsatz (${hm(tot)})`,eur2(eff))
+   +(pass&&aus?`<p class="cn">Sprit und Maut (ca. ${eur(aus)}) zahlt der Auftraggeber gegen Beleg zusätzlich. Das ist durchlaufend und kein Gewinn.</p>`:''):''}
  $('fh').textContent=hm(tot);$('fc').textContent=eur(costs);$('fe').textContent=eur2(eff);
  const seg=[['Anreise',L.a.h,'#e6f5c8','#00463c'],['Überführung',P.drive,'#9be0b5','#00463c'],['Rückreise',L.r.h,'#ff6f59','#2a0a04']];
  const nightAt=P.flow==='ovpick'?1:P.flow==='ovdest'?2:-1;
