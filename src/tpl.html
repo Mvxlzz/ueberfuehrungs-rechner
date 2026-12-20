@@ -315,7 +315,8 @@ function calc(){
    +row(`Einsatzzeit ${hm(tot)} × ${eur2(rate)}`,eur2(labor))
    +row(`+ Reisekosten${parts?` <small>(${esc(parts)})</small>`:''}`,eur2(costs))
    +row('= Deine Kosten inkl. Zeit',eur2(sub),'sum')
-   +row(`+ Provision ${Math.round(prov*100)} % und Aufrundung auf 5 €`,eur2(P5-sub))
+   +row(`+ Provision ${Math.round(prov*100)} % vom Endpreis <small>(${eur(P5)} × ${Math.round(prov*100)} %)</small>`,eur2(pv))
+   +(P5-sub-pv>0.004?row('+ Aufrundung auf volle 5 €',eur2(P5-sub-pv)):'')
    +row('= Angebotspreis netto',eur(P5),'tot')
    +`<h4>Was dir bleibt</h4>`
    +row('Angebotspreis netto',eur(P5))
@@ -323,6 +324,7 @@ function calc(){
    +row('− Reisekosten',`−${eur2(costs)}`)
    +row('= Dein Gewinn vor Steuern',eur2(keep),'tot')
    +row(`= pro Stunde Einsatz (${hm(tot)})`,eur2(eff))
+   +`<p class="cn">Die Provision wird vom Endpreis abgezogen. Damit dir nach Abzug deine Kosten inkl. Zeit bleiben, steckt sie schon im Preis. Dein Gewinn = Einsatzzeit × Stundensatz${P5-sub-pv>0.004?' + Aufrundung':''}.</p>`
    +(pass&&aus?`<p class="cn">Sprit und Maut (ca. ${eur(aus)}) zahlt der Auftraggeber gegen Beleg zusätzlich. Das ist durchlaufend und kein Gewinn.</p>`:''):''}
  $('fh').textContent=hm(tot);$('fc').textContent=eur(costs);$('fe').textContent=eur2(eff);
  const seg=[['Anreise',L.a.h,'#e6f5c8','#00463c'],['Überführung',P.drive,'#9be0b5','#00463c'],['Rückreise',L.r.h,'#ff6f59','#2a0a04']];
