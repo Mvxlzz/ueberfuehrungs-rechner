@@ -85,8 +85,8 @@
  </section>
 
  <section>
-  <h2>Drei Varianten für den Tag</h2>
-  <p class="lead">Anreise, Ablauf und Rückreise als Paket: einmal mit den geringsten Ausgaben, einmal mit der frühesten Rückkehr, und meine Empfehlung, die beides abwägt. Der Angebotspreis oben richtet sich nach der gewählten Variante.</p>
+  <h2>Vier Varianten für den Tag</h2>
+  <p class="lead">Anreise, Ablauf und Rückreise als Paket: am günstigsten (wenigste Ausgaben), am schnellsten (früheste Rückkehr), Hybrid (Fernzug und Regio gemischt) und meine Empfehlung, die Zeit und Kosten gegeneinander abwägt. Der Angebotspreis oben richtet sich nach der gewählten Variante.</p>
   <div class="scs" id="scen"></div><p class="note" id="scnote"></p>
  </section>
 
@@ -137,7 +137,7 @@
    <li><b>Überführung</b>: Straßen-km aus dem Auftrag, sonst geschätzt (nach Italien über den Brenner oder den Gotthard, nach Slowenien über Tauern und Karawanken). Fahrzeit mit Durchschnittstempo, 15 Minuten Pause je 2 Stunden, Übergabe mit Protokoll an beiden Enden und dazu die Stauprognose.</li>
    <li><b>Stauprognose</b>: Regeln wie in der ADAC-Stauprognose. Berufsverkehr in Großstädten, Freitagnachmittag, Ferienzeiten, Samstage im Sommer auf Alpenrouten und Skiverkehr im Winter. Dazu ein Grundpuffer für Baustellen. Das sind keine Live-Daten.</li>
    <li><b>Übernachtung</b>: Bei „Automatisch“ plant der Rechner eine Nacht ein, wenn der Tag länger als die eingestellten Stunden würde oder du nach 23:30 zu Hause wärst. Kommst du erst ab 17 Uhr am Abholort an, übernimmst du das Auto abends und fährst morgens. Sonst schläfst du nach der Abgabe am Zielort und fährst morgens zurück. Die Nacht wird nicht als Arbeitszeit berechnet, Hotel und ein zweiter Tag Verpflegung schon.</li>
-   <li><b>Drei Varianten</b>: am günstigsten (wenigste Ausgaben), am schnellsten (früheste Rückkehr) und empfohlen (kleinster Wert aus Reisekosten plus Stunden mal Stundensatz, mit Abzügen für Heimkehr nach 23 Uhr, Nahverkehrsfahrten über 6 Stunden und Flugrisiko).</li>
+   <li><b>Vier Varianten</b>: am günstigsten (wenigste Ausgaben), am schnellsten (früheste Rückkehr), Hybrid (beste Mischung aus Fernzug und Regio, z. B. ICE hin und D-Ticket zurück oder ICE bis zum Knoten und weiter mit Regio) und empfohlen (kleinster Wert aus Reisekosten plus Stunden mal Stundensatz, mit Abzügen für Heimkehr nach 23 Uhr, Nahverkehrsfahrten über 6 Stunden und Flugrisiko).</li>
    <li><b>Preis</b> = (Einsatzstunden × Stundensatz + Tickets, Flug, Verpflegung, ggf. Hotel) ÷ (1 − Provision). Sprit und Maut sind <b>nicht</b> im Preis. Sie werden gegen Beleg nachgereicht und nur als Schätzung angezeigt.</li>
    <li><b>Ausland</b>: Österreich, Schweiz, Italien, Frankreich, Benelux, Dänemark, Tschechien, Polen, Slowenien und Ungarn. Maut 2026: Vignette Österreich 9,60 € (1 Tag) bzw. 12,80 € (10 Tage), Brenner 12,50 €, Tauern 15 €, Karawanken 9 €, Schweiz 44,50 €, Tschechien 9,45 €, Italien ca. 8 ct/km, Frankreich ca. 10 ct/km, Polen ca. 5 ct/km. Das Deutschland-Ticket gilt nur bis zur Grenze.</li>
    <li><b>Ruhezeiten</b>: Für PKW gibt es keine Lenkzeitpflicht wie bei LKW. Ab 9 Stunden reiner Fahrzeit warnt der Rechner trotzdem und rät zu einer Übernachtung.</li>
@@ -190,6 +190,7 @@ function airport(c){let b=null,bd=1e9;for(const a of A){const d=dist(c,a);if(d<b
 const abroadKm=c=>{if(!c||!c[3])return 0;const bs=K[c[3]].b||K.AT.b;return Math.min(...bs.map(b=>dist(c,b)))*1.25};
 function options(o,t,rate,key){const res=options0(o,t,rate),RL=((window.LIVE||{}).real||{})[key]||{};
  for(const x of res){const r=RL[x.k];if(r){x.h=r.h;if(r.c!=null)x.c=r.c;x.note=r.label;x.real=1}}
+ if(RL.mix&&res.some(x=>x.k==='ice'))res.push({k:'mix',n:'Hybrid: Fernzug + Regio',h:RL.mix.h,c:RL.mix.c??0,note:RL.mix.label,real:1});
  return res}
 function options0(o,t,rate){
  const d=dist(o,t),rk=d*1.25,res=[];
@@ -293,8 +294,10 @@ function calc(){
  const opts=k=>lists[k].length?lists[k]:[null],combos=[];
  for(const pa of opts('a'))for(const pr of opts('r'))combos.push(evalc(pa,pr));
  const by=f=>combos.reduce((a,b)=>f(b,a)<0?b:a);
- const sc={cheap:by((x,y)=>x.cash-y.cash||x.tot-y.tot),fast:by((x,y)=>(x.endAbs-y.endAbs)||(x.tot-y.tot)||(x.cash-y.cash)),rec:by((x,y)=>x.score-y.score)};
- const cur=ov.sc==='custom'?evalc(pick(lists.a,ov.mode.a),pick(lists.r,ov.mode.r)):sc[ov.sc||'rec'];
+ const isHyb=x=>{const a=x.A.p&&x.A.p.k,b=x.R.p&&x.R.p.k,rail=['reg','ice','mix'];return a==='mix'||b==='mix'||(rail.includes(a)&&rail.includes(b)&&a!==b)};
+ const hyb=combos.filter(isHyb);
+ const sc={hyb:hyb.length?hyb.reduce((a,b)=>b.score<a.score?b:a):null,cheap:by((x,y)=>x.cash-y.cash||x.tot-y.tot),fast:by((x,y)=>(x.endAbs-y.endAbs)||(x.tot-y.tot)||(x.cash-y.cash)),rec:by((x,y)=>x.score-y.score)};
+ const cur=ov.sc==='custom'?evalc(pick(lists.a,ov.mode.a),pick(lists.r,ov.mode.r)):(sc[ov.sc||'rec']||sc.rec);
  const L={a:{list:lists.a,...cur.A},r:{list:lists.r,...cur.R}},P=cur.P,tot=cur.tot,costs=cur.cash,price=cur.price;
  const hc=P.flow==='ovpick'?(fr?fr[0]:'Abholort'):(to?to[0]:'Zielort');
  if(P.night)warn.push(`Mit Übernachtung in ${hc}: Hotel ${eur(N('hotelp'))} und Verpflegung für zwei Tage sind eingerechnet.`);
@@ -314,16 +317,20 @@ function calc(){
  // Varianten
  const why=[],c=sc.cheap,f=sc.fast,r=sc.rec,same=(x,y)=>x.A.p===y.A.p&&x.R.p===y.R.p&&x.P.flow===y.P.flow;
  if(same(c,f)&&same(r,c))why.push('Hier ist die günstigste Variante zugleich die schnellste.');
- else{if(!same(r,c)){const d2=c.tot-r.tot,dc=r.cash-c.cash;if(d2>0)why.push(`Spart ${hm(d2)} Einsatzzeit gegenüber der günstigsten Variante${dc>0?` für ${eur(dc)} mehr Reisekosten`:''}.`)}
+ else{if(!same(r,c)){const d2=c.tot-r.tot,dc=r.cash-c.cash;if(d2>0)why.push(dc>0?`Gegenüber der günstigsten: ${eur(dc)} mehr Tickets, dafür ${hm(d2)} weniger Einsatz. Das sind bei ${eur(rate)} pro Stunde ${eur(d2*rate)} deiner Zeit, also lohnt es sich.`:`Spart ${hm(d2)} Einsatzzeit gegenüber der günstigsten Variante.`)}
   if(!same(r,f)){const d2=r.endAbs-f.endAbs,dc=f.cash-r.cash;if(d2>0&&dc>0)why.push(`Ist nur ${hm(d2)} später zurück als die schnellste, kostet aber ${eur(dc)} weniger.`)}
   if(c.late&&!r.late)why.push('Du bist vor 23 Uhr zu Hause.');if(c.longReg&&!r.longReg)why.push('Keine Nahverkehrsfahrt über 6 Stunden, also weniger Risiko durch verpasste Anschlüsse.')}
  if(same(r,f)&&!same(c,f))why.unshift('Die schnellste Variante lohnt sich hier auch beim Preis.');
  if(!why.length)why.push(`Bestes Verhältnis aus Zeit und Kosten bei ${eur(rate)} pro Stunde.`);
+ const hw=(()=>{const h=sc.hyb;if(!h)return 'Für diese Strecke gibt es keine sinnvolle Mischung aus Fernzug und Regio.';const k=x=>x.A.p&&x.A.p.k;const part=[];
+  if(h.A.p&&h.A.p.k==='mix'||h.R.p&&h.R.p.k==='mix')part.push('Fernzug für die lange Strecke, Regio mit D-Ticket für den Rest.');else part.push(`Hin ${h.A.p.k==='ice'?'mit ICE/IC':'mit D-Ticket'}, zurück ${h.R.p.k==='ice'?'mit ICE/IC':'mit D-Ticket'}.`);
+  const dt=c.tot-h.tot,dc=h.cash-c.cash;if(dt>0&&dc>0)part.push(`${eur(dc)} mehr als die günstigste, dafür ${hm(dt)} schneller.`);else if(dt>0)part.push(`${hm(dt)} schneller als die günstigste.`);
+  if(same(h,r))part.push('Ist zugleich die Empfehlung.');return part.map(esc).join(' ')})();
  const fl=x=>x.P.flow==='same'?'an einem Tag':x.P.flow==='ovpick'?'Nacht am Abholort':'Nacht am Zielort';
- const card=(k,t,x,w)=>`<div class="sc${(ov.sc||'rec')===k?' on':''}"><h3>${t}</h3><div class="mode">Hin: ${esc(x.A.p?x.A.p.n:'eigene Werte')}<br>Zurück: ${esc(x.R.p?x.R.p.n:'eigene Werte')}<br>Ablauf: ${fl(x)}</div>
+ const card=(k,t,x,w)=>!x?`<div class="sc"><h3>${t}</h3><p class="note">${w}</p></div>`:`<div class="sc${(ov.sc||'rec')===k?' on':''}"><h3>${t}</h3><div class="mode">Hin: ${esc(x.A.p?x.A.p.n:'eigene Werte')}<br>Zurück: ${esc(x.R.p?x.R.p.n:'eigene Werte')}<br>Ablauf: ${fl(x)}</div>
   <div class="kv"><span>Zurück</span><b>${clock(x.P.rd,x.P.end)}</b><span>Einsatzzeit</span><b>${hm(x.tot)}</b><span>Reisekosten</span><b>${eur(x.cash)}</b><span>Angebotspreis</span><b>${eur(Math.ceil(x.price/5)*5)}</b></div>
   ${w?`<p class="note">${w}</p>`:''}<button type="button" data-sc="${k}">${(ov.sc||'rec')===k?'Wird verwendet':'Diese Variante nehmen'}</button></div>`;
- $('scen').innerHTML=roadKm?card('cheap','Am günstigsten',c,'Wenigste Ausgaben für dich, dafür meist mehr Zeit.')+card('fast','Am schnellsten',f,'Früheste Rückkehr nach Hause.')+card('rec','Empfohlen',r,why.map(esc).join(' ')):'';
+ $('scen').innerHTML=roadKm?card('cheap','Am günstigsten',c,'Wenigste Ausgaben für dich, dafür meist mehr Zeit.')+card('fast','Am schnellsten',f,'Früheste Rückkehr nach Hause.')+card('hyb','Hybrid',sc.hyb,hw)+card('rec','Empfohlen',r,why.map(esc).join(' ')+' <br><small>Empfohlen = kleinste Summe aus Reisekosten und Einsatzzeit × Stundensatz.</small>'):'';
  $('scnote').textContent=ov.sc==='custom'?'Du hast unten eigene Verkehrsmittel gewählt. Tipp auf eine Variante, um zurückzuwechseln.':'';
  // Etappen
  const hn=$('home').value.trim()||'München Hauptbahnhof',fn=$('from').value.trim(),tn=$('to').value.trim(),dd=$('date').value;

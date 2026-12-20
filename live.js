@@ -113,6 +113,8 @@ function drawLeaflet() {
 // damit die drei Tagesvarianten mit echten Zeiten und Preisen verglichen werden.
 const ZC = new Map(), ZSEL = new Map()
 const RAIL = ['reg', 'ice']
+const FERN = /^(ICE|IC|EC|ECE|RJ|RJX|NJ|EN|TGV|FLX|WB)\b/, CITY = /^(Bus|U|S|STR|Tram|Fähre)\b|^S\d/
+const isMix = c => c.legs.some(l => FERN.test(l.zug)) && c.legs.some(l => !FERN.test(l.zug) && !CITY.test(l.zug))
 let realSig = '', redoLeft = 2
 const hmin = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 const eur = x => x == null ? '' : x.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'})
@@ -126,22 +128,26 @@ function legReq(key, s) {
 const zkey = (q, mode) => [q.from, q.to, (q.t || '').slice(0, 13), mode].join('|')
 // Verbindungen ab der gewünschten Zeit, die gewählte bzw. früheste markiert
 function legConns(key, mode, s) {
-  const q = legReq(key, s), k = zkey(q, mode), z = ZC.get(k)
+  const q = legReq(key, s), k = zkey(q, mode), z = ZC.get(zkey(q, mode === 'mix' ? 'ice' : mode))
   if (!z || !z.data) return {k, z, list: [], chosen: null}
   const want = new Date(q.t)
-  const list = z.data.conns.filter(c => c.ab && c.an && depOf(c) >= want).slice(0, 4)
+  let base = z.data.conns.filter(c => c.ab && c.an && depOf(c) >= want)
+  if (mode === 'mix') base = base.filter(isMix)
+  // ICE/IC: reine Fernverkehrsverbindungen bevorzugen, Mischungen zählen als Hybrid
+  if (mode === 'ice' && base.some(c => !isMix(c))) base = base.filter(c => !isMix(c))
+  const list = base.slice(0, 4)
   const sel = ZSEL.get(k)
   const chosen = list.find(c => cid(c) === sel) || list[0] || null
   return {k, z, list, chosen, want, explicit: !!(sel && chosen && cid(chosen) === sel)}
 }
 function buildReal(s) {
   const real = {a: {}, r: {}}
-  for (const key of ['a', 'r']) for (const mode of RAIL) {
+  for (const key of ['a', 'r']) for (const mode of [...RAIL, 'mix']) {
     const {chosen, want} = legConns(key, mode, s)
     if (!chosen) continue
     const h = (arrOf(chosen) - want) / 3600000
     if (!(h > 0)) continue
-    const trains = chosen.legs.filter(l => !/^(Bus|U|S|STR|Tram)\b/.test(l.zug)).map(l => l.zug)
+    const trains = chosen.legs.filter(l => !CITY.test(l.zug)).map(l => l.zug)
     real[key][mode] = {
       h, c: chosen.preis,
       label: `echt: ${(trains.length ? trains : chosen.legs.map(l => l.zug)).join(' + ')}, ab ${chosen.ab}, an ${chosen.an}` + (chosen.umstiege ? ` · ${chosen.umstiege}× umst.` : ' · direkt'),
@@ -151,14 +157,14 @@ function buildReal(s) {
 }
 function zugHTML(key, s) {
   const mode = key === 'a' ? s.la : s.lr
-  if (!RAIL.includes(mode)) return ''
+  if (![...RAIL, 'mix'].includes(mode)) return ''
   const {z, list, chosen} = legConns(key, mode, s)
   if (!z) return ''
   if (z.loading) return '<div class="zug"><p class="note">Echte Verbindungen von bahn.de werden geladen …</p></div>'
   if (z.error) return `<div class="zug"><p class="note">Echte Verbindungen konnten nicht geladen werden (${esc(z.error)}). Nutze den bahn.de-Button.</p></div>`
   if (!list.length) return '<div class="zug"><p class="note">bahn.de hat für diese Zeit keine Verbindung gefunden.</p></div>'
   const own = s.ownH && s.ownH[key]
-  return `<div class="zug"><h4>Echte Verbindungen ${mode === 'reg' ? 'Nahverkehr' : 'Fernverkehr'} ${esc(z.data.von)} → ${esc(z.data.nach)}</h4>` + list.map((c, i) => {
+  return `<div class="zug"><h4>Echte Verbindungen ${mode === 'reg' ? 'Nahverkehr' : mode === 'mix' ? 'Fernzug + Regio' : 'Fernverkehr'} ${esc(z.data.von)} → ${esc(z.data.nach)}</h4>` + list.map((c, i) => {
     const on = !own && chosen && cid(c) === cid(chosen)
     return `
     <div class="conn${on ? ' on' : ''}">
