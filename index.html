@@ -360,7 +360,7 @@ function calc(){
  const ext=k=>{const oh=pHM(ov[k].h),oc=ov[k].c===''?null:parseFloat(String(ov[k].c).replace(',','.'));return{oh,oc:(oc!=null&&!isNaN(oc))?oc:null}};
  const lists={a:home&&fr?options(home,fr,rate):[],r:to&&home?options(to,home,rate):[]};
  const rt=route(fr,to);
- const LV=window.LIVE||{},LR=LV.route&&LV.route.key===(fr&&to?$('from').value+'|'+$('to').value:'')?LV.route:null;
+ const LV=window.LIVE||{},LR=LV.route&&LV.route.key===(fr&&to?$('from').value.trim()+'|'+$('to').value.trim():'')?LV.route:null;
  let roadKm=N('km'),est=false;if(LR&&!roadKm)roadKm=Math.round(LR.km);if(!roadKm&&fr&&to){roadKm=rt.km;est=true}
  const sp=+$('veh').value||85,dh=LR?LR.freeH:roadKm/sp,pause=Math.floor(dh/2)*.25,hand=N('hand')*2/60,base=dh+pause+hand;
  const fuel=roadKm*N('cons')/100*N('fp'),tl=tolls(fr,to,rt,roadKm,dh),toll=tl.reduce((a,b)=>a+b[1],0),pass=$('fuel').checked,aus=fuel+toll;
