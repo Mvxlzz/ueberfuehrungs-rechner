@@ -341,8 +341,12 @@ const isoAt=(dayIdx,h)=>{const t=at(dayIdx,h);return `${ymd(t)}T${clockT(t)}:00`
 function pick(list,mode){if(!list.length)return null;if(mode!=='auto'){const m=list.find(x=>x.k===mode);if(m)return m}return list[0]}
 
 let MAP=null,last=null;
+let legKey={a:null,r:null};
 function calc(){
  save();
+ {const h0=$('home').value.trim(),f0=$('from').value.trim(),t0=$('to').value.trim(),nk={a:h0+'|'+f0+'|'+$('date').value,r:t0+'|'+h0+'|'+$('date').value};
+  // neue Strecke oder neues Datum: eingetragene echte Werte der Etappe gelten nicht mehr
+  for(const k of['a','r']){if(legKey[k]!==null&&legKey[k]!==nk[k]){ov[k]={h:'',c:''}}legKey[k]=nk[k]}}
  const hr=resolve($('home').value),frr=resolve($('from').value),tor=resolve($('to').value);
  const home=hr&&hr.c,fr=frr&&frr.c,to=tor&&tor.c,rate=N('rate'),prov=Math.min(N('prov'),90)/100;
  const hint=(id,r,v)=>{const e=$(id);e.className='hint'+(r||!v.trim()?'':' bad');e.textContent=!v.trim()?'':r?`erkannt: ${r.c[0]}${r.c[3]?' ('+CN[r.c[3]]+')':''}${r.how==='PLZ-Gebiet'?' · ungefähr':''}`:'Ort nicht erkannt: Stadt oder PLZ ergänzen'};

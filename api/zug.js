@@ -28,7 +28,7 @@ export default async function handler(req, res) {
     const j = await r.json()
     const conns = (j.verbindungen || []).slice(0, 6).map(v => {
       const legs = (v.verbindungsAbschnitte || []).filter(s => s.verkehrsmittel?.typ === 'PUBLICTRANSPORT' && s.verkehrsmittel?.name).map(s => ({
-        zug: s.verkehrsmittel.name, von: s.abfahrtsOrt, nach: s.ankunftsOrt,
+        zug: /^\d+$/.test(s.verkehrsmittel.name) ? `${s.verkehrsmittel.kurzText || s.verkehrsmittel.kategorie || 'Zug'} ${s.verkehrsmittel.name}` : s.verkehrsmittel.name, von: s.abfahrtsOrt, nach: s.ankunftsOrt,
         ab: hm(T(s.abfahrt)), an: hm(T(s.ankunft)), abPlan: hm(s.abfahrt?.sollzeit), anPlan: hm(s.ankunft?.sollzeit),
       }))
       const first = v.verbindungsAbschnitte?.[0], last = v.verbindungsAbschnitte?.at(-1)

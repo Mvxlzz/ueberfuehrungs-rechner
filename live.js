@@ -118,7 +118,7 @@ function zugHTML(key) {
   if (z.error) return `<div class="zug"><p class="note">Echte Verbindungen konnten nicht geladen werden (${esc(z.error)}). Nutze den bahn.de-Button.</p></div>`
   if (!z.conns.length) return '<div class="zug"><p class="note">bahn.de hat für diese Zeit keine Verbindung gefunden.</p></div>'
   return `<div class="zug"><h4>Echte Verbindungen ${esc(z.von)} → ${esc(z.nach)}</h4>` + z.conns.slice(0, 4).map((c, i) => `
-    <div class="conn${i === 0 ? ' first' : ''}">
+    <div class="conn">
       <div class="ch"><b>${esc(c.ab)} → ${esc(c.an)}${c.anDatum && c.abDatum && c.anDatum !== c.abDatum ? ' (+1)' : ''}</b><span>${c.dauerMin != null ? hmin(c.dauerMin) + ' h' : ''} · ${c.umstiege ? c.umstiege + '× umst.' : 'direkt'}${c.preis != null ? ' · ab ' + esc(eur(c.preis)) : ''}</span>
       <button type="button" data-zug="${key}" data-i="${i}">Übernehmen</button></div>
       ${c.legs.map(l => `<div class="zl"><span class="zn">${esc(l.zug)}</span> ${esc(l.ab)} ${esc(l.von)} → ${esc(l.an)} ${esc(l.nach)}</div>`).join('')}
@@ -146,11 +146,19 @@ async function loadZug(key, from, to, t, mode) {
 }
 function loadZuege() {
   if (!S || !S.fr || !S.to) return
-  if (S.la && S.la !== 'auto' && S.la !== 'fly' && S.la !== 'local') loadZug('a', S.hn, S.fn, S.tA, S.la)
-  if (S.lr && S.lr !== 'auto' && S.lr !== 'fly' && S.lr !== 'local') loadZug('r', S.tn, S.hn, S.tR, S.lr)
+  const go = (key, m, from, to, t) => {
+    if (m && m !== 'auto' && m !== 'fly' && m !== 'local') loadZug(key, from, to, t, m)
+    else if (zugKey[key] || zugData[key]) { zugKey[key] = ''; zugData[key] = null; setZugHTML(); window.RECHNER.calc() }
+  }
+  go('a', S.la, S.hn, S.fn, S.tA)
+  go('r', S.lr, S.tn, S.hn, S.tR)
 }
 
 window.onCalc = s => {
+  const stale = key => { const want = key === 'a' ? [s.hn, s.fn] : [s.tn, s.hn]; return zugKey[key] && !zugKey[key].startsWith(want.join('|') + '|') }
+  let redo = false
+  for (const key of ['a', 'r']) if (stale(key)) { zugKey[key] = ''; zugData[key] = null; setZugHTML(); redo = true }
+  if (redo) setTimeout(() => window.RECHNER.calc(), 0)
   S = s; paint(); drawLeaflet()
   clearTimeout(timer); timer = setTimeout(() => { load(false); loadZuege() }, 900)
 }
