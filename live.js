@@ -108,7 +108,7 @@ function drawLeaflet() {
 
 
 // echte Zugverbindungen mit Zugnummer (bahn.de) für Anreise und Rückreise
-const ZUG = {}, zugKey = {a: '', r: ''}, zugData = {a: null, r: null}
+const zugKey = {a: '', r: ''}, zugData = {a: null, r: null}, zugSel = {a: -1, r: -1}
 const hmin = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 const eur = x => x == null ? '' : x.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'})
 function zugHTML(key) {
@@ -118,11 +118,31 @@ function zugHTML(key) {
   if (z.error) return `<div class="zug"><p class="note">Echte Verbindungen konnten nicht geladen werden (${esc(z.error)}). Nutze den bahn.de-Button.</p></div>`
   if (!z.conns.length) return '<div class="zug"><p class="note">bahn.de hat für diese Zeit keine Verbindung gefunden.</p></div>'
   return `<div class="zug"><h4>Echte Verbindungen ${esc(z.von)} → ${esc(z.nach)}</h4>` + z.conns.slice(0, 4).map((c, i) => `
-    <div class="conn">
+    <div class="conn${zugSel[key] === i ? ' on' : ''}">
       <div class="ch"><b>${esc(c.ab)} → ${esc(c.an)}${c.anDatum && c.abDatum && c.anDatum !== c.abDatum ? ' (+1)' : ''}</b><span>${c.dauerMin != null ? hmin(c.dauerMin) + ' h' : ''} · ${c.umstiege ? c.umstiege + '× umst.' : 'direkt'}${c.preis != null ? ' · ab ' + esc(eur(c.preis)) : ''}</span>
-      <button type="button" data-zug="${key}" data-i="${i}">Übernehmen</button></div>
+      ${zugSel[key] === i ? '<span class="used">✓ In Rechnung</span>' : `<button type="button" data-zug="${key}" data-i="${i}">Übernehmen</button>`}</div>
       ${c.legs.map(l => `<div class="zl"><span class="zn">${esc(l.zug)}</span> ${esc(l.ab)} ${esc(l.von)} → ${esc(l.an)} ${esc(l.nach)}</div>`).join('')}
-    </div>`).join('') + '<p class="note">Live von bahn.de, Preise ohne Rabatte (D-Ticket gilt nur im Nahverkehr). „Übernehmen“ trägt Dauer und Preis oben ein.</p></div>'
+    </div>`).join('') + `<p class="note">Live von bahn.de, Preise ohne Rabatte (D-Ticket gilt nur im Nahverkehr). Die markierte Verbindung wird gerechnet, „Übernehmen“ wählt eine andere.${zugSel[key] < 0 ? ' Gerade rechnet der Rechner mit deinen eigenen Werten.' : ''}</p></div>`
+}
+function fillLeg(key, h, c) {
+  for (const [f, v] of [['h', h], ['c', c]]) {
+    const el = document.getElementById(key + f)
+    if (el && el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})) }
+  }
+}
+function pick(key, i) {
+  const c = zugData[key] && zugData[key].conns && zugData[key].conns[i]
+  if (!c) return
+  zugSel[key] = i
+  setZugHTML()
+  fillLeg(key, c.dauerMin != null ? hmin(c.dauerMin) : '', c.preis != null ? String(Math.round(c.preis)) : '')
+  window.RECHNER.calc()
+}
+function dropZug(key) {
+  const had = zugSel[key] >= 0
+  zugKey[key] = ''; zugData[key] = null; zugSel[key] = -1
+  setZugHTML()
+  if (had) fillLeg(key, '', '')
 }
 function setZugHTML() {
   window.LIVE.bahn = {a: zugHTML('a'), r: zugHTML('r')}
@@ -133,11 +153,12 @@ async function loadZug(key, from, to, t, mode) {
   const k = [from, to, t.slice(0, 13), dt].join('|')
   if (k === zugKey[key]) return
   zugKey[key] = k
-  zugData[key] = {loading: true}; setZugHTML(); window.RECHNER.calc()
+  zugData[key] = {loading: true}; zugSel[key] = -1; setZugHTML(); window.RECHNER.calc()
   try {
     const j = await getJSON('/api/zug?' + new URLSearchParams({from, to, t, dt}))
     if (zugKey[key] !== k) return
     zugData[key] = j
+    if (j.conns && j.conns.length) { setZugHTML(); window.RECHNER.calc(); pick(key, 0); return }
   } catch (e) {
     if (zugKey[key] !== k) return
     zugData[key] = {error: e.message}
@@ -148,7 +169,7 @@ function loadZuege() {
   if (!S || !S.fr || !S.to) return
   const go = (key, m, from, to, t) => {
     if (m && m !== 'auto' && m !== 'fly' && m !== 'local') loadZug(key, from, to, t, m)
-    else if (zugKey[key] || zugData[key]) { zugKey[key] = ''; zugData[key] = null; setZugHTML(); window.RECHNER.calc() }
+    else if (zugKey[key] || zugData[key]) { dropZug(key); window.RECHNER.calc() }
   }
   go('a', S.la, S.hn, S.fn, S.tA)
   go('r', S.lr, S.tn, S.hn, S.tR)
@@ -157,24 +178,21 @@ function loadZuege() {
 window.onCalc = s => {
   const stale = key => { const want = key === 'a' ? [s.hn, s.fn] : [s.tn, s.hn]; return zugKey[key] && !zugKey[key].startsWith(want.join('|') + '|') }
   let redo = false
-  for (const key of ['a', 'r']) if (stale(key)) { zugKey[key] = ''; zugData[key] = null; setZugHTML(); redo = true }
+  for (const key of ['a', 'r']) if (stale(key)) { zugKey[key] = ''; zugData[key] = null; zugSel[key] = -1; setZugHTML(); redo = true }
   if (redo) setTimeout(() => window.RECHNER.calc(), 0)
   S = s; paint(); drawLeaflet()
   clearTimeout(timer); timer = setTimeout(() => { load(false); loadZuege() }, 900)
 }
+document.addEventListener('input', e => {
+  const k = e.isTrusted && e.target.dataset && e.target.dataset.k
+  if (k && zugSel[k] >= 0) { zugSel[k] = -1; setZugHTML() }
+}, true)
 document.addEventListener('click', e => {
   if (e.target.closest('#liveBtn')) { load(true); return }
   const a = e.target.closest('[data-alt]')
   if (a) { useRoute(+a.dataset.alt); return }
   const z = e.target.closest('[data-zug]')
-  if (z) {
-    const key = z.dataset.zug, c = zugData[key] && zugData[key].conns && zugData[key].conns[+z.dataset.i]
-    if (!c) return
-    const set = (f, v) => { const el = document.getElementById(key + f); if (el) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})) } }
-    if (c.dauerMin != null) set('h', hmin(c.dauerMin))
-    if (c.preis != null) set('c', String(Math.round(c.preis)))
-    return
-  }
+  if (z) { pick(z.dataset.zug, +z.dataset.i); return }
 })
 if (window.RECHNER) window.RECHNER.calc()
 }
